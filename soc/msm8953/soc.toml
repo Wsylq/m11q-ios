@@ -1,0 +1,13 @@
+"schema_version" = 2
+
+["soc"]
+"name" = "msm8953"
+"description" = "Qualcomm Snapdragon 450 / MSM8953, 8x Cortex-A53, ARMv8.0"
+# No public vendor source tree is pinned; values come from live m11q FDT.
+"source_repository" = ""
+"source_revision" = ""
+
+# Shared controller resources only. The board enables memory, reservations,
+# peripherals and product identity in dts/m11q.dts.
+["components"]
+"include" = ["ArmCpu", "ArmDTPlatform"]

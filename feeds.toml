@@ -1,0 +1,10 @@
+# M11q device repository sources.
+#
+# Shared controller resources for the MSM8953/SDM450 family live locally in
+# soc/msm8953. No public vendor kernel repository has been pinned for m11q:
+# board.toml and the DTS values come from the read-only live device-tree and
+# /proc captures of the SM-M115F stock stack (see NOTES.md and porting.toml).
+[[source]]
+name = "msm8953"
+kind = "soc"
+local = "soc/msm8953"

@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Minimal Qualcomm MSM8953/SDM450 hardware description for UniXNU.
+//
+// Values were read from the live Samsung Galaxy M11 (SM-M115F, m11q) device
+// tree: 8x Cortex-A53, GIC-400 / qcom,msm-qgic2 at 0x0b000000/0x0b002000,
+// architected timer at 19.2 MHz, eMMC sdhci@7824900 and BLSP1 UART at 0x78af000.
+//
+// The board DTS owns RAM, reserved memory and product identity.
+
+/ {
+    compatible = "qcom,msm8953";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    interrupt-parent = <&intc>;
+
+    psci {
+        compatible = "arm,psci-1.0";
+        method = "smc";
+    };
+
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        timebase-frequency = <19200000>;
+
+        // 8x Cortex-A53, MPIDR 0x0..0x3 and 0x100..0x103.
+        cpu0: cpu@0 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x0>;
+            enable-method = "psci";
+        };
+
+        cpu1: cpu@1 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x1>;
+            enable-method = "psci";
+        };
+
+        cpu2: cpu@2 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x2>;
+            enable-method = "psci";
+        };
+
+        cpu3: cpu@3 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x3>;
+            enable-method = "psci";
+        };
+
+        cpu4: cpu@100 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x100>;
+            enable-method = "psci";
+        };
+
+        cpu5: cpu@101 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x101>;
+            enable-method = "psci";
+        };
+
+        cpu6: cpu@102 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x102>;
+            enable-method = "psci";
+        };
+
+        cpu7: cpu@103 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53", "arm,armv8";
+            reg = <0x103>;
+            enable-method = "psci";
+        };
+    };
+
+    timer {
+        compatible = "arm,armv8-timer";
+        // Secure, non-secure, virtual and hypervisor PPIs, active-low.
+        interrupts = <1 2 0xff08>, <1 3 0xff08>, <1 4 0xff08>, <1 1 0xff08>;
+        clock-frequency = <19200000>;
+    };
+
+    soc {
+        compatible = "simple-bus";
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        // GICv2: distributor at 0x0b000000 and CPU interface at 0x0b002000.
+        // ArmCpu's GICv2 matcher requires two (address, size) pairs, each >= 4 KiB.
+        intc: interrupt-controller@b000000 {
+            compatible = "arm,gic-400", "qcom,msm-qgic2";
+            reg = <0x0 0x0b000000 0x0 0x1000>,
+                  <0x0 0x0b002000 0x0 0x1000>;
+            #interrupt-cells = <3>;
+            interrupt-controller;
+            unixnu,adt-name = "intc";
+        };
+
+        // eMMC controller: sdhci@7824900, IRQs 123 (hc) and 138 (pwr).
+        sdhc: sdhci@7824900 {
+            compatible = "qcom,sdhci-msm";
+            reg = <0x0 0x7824900 0x0 0x500>,
+                  <0x0 0x7824000 0x0 0x800>,
+                  <0x0 0x7824e00 0x0 0x200>,
+                  <0x0 0x119d000 0x0 0x4>;
+            reg-names = "hc_mem", "core_mem", "cmdq_mem", "tlmm_mem";
+            interrupts = <0 123 0>, <0 138 0>;
+            interrupt-names = "hc_irq", "pwr_irq";
+            unixnu,adt-name = "sdhc";
+            status = "okay";
+        };
+
+        // BLSP1 UART debug serial at 0x78af000, IRQ 107.
+        uart: serial@78af000 {
+            compatible = "qcom,msm-uartdm-v1.4", "qcom,msm-uartdm";
+            reg = <0x0 0x078af000 0x0 0x200>;
+            interrupts = <0 107 0>;
+            unixnu,adt-name = "uart";
+            status = "okay";
+        };
+    };
+};

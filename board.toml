@@ -1,0 +1,97 @@
+schema_version = 2
+
+# Samsung Galaxy M11 (SM-M115F, m11q), Qualcomm SDM450 / MSM8953.
+# Hardware values were read from the live m11q device tree and /proc/iomem
+# captured read-only from the phone running the stock vendor boot stack.
+# Target image: unmodified iPhone X (iPhone10,3) / iOS 16.7.16 / 20H392, 4 KiB pages.
+# Cortex-A53 is ARMv8.0 without pointer authentication, matching arm64.
+
+[board]
+name = "m11q"
+soc = "MSM8953"
+soc_source = "msm8953"
+os_profile = "ios-16.7.16-20H392"
+description = "Samsung Galaxy M11 (SM-M115F)"
+kit = "m11q"
+
+[components]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot"]
+
+[userdata]
+# GPT entry "userdata" on the eMMC (mmcblk0), expressed in 4096-byte blocks.
+# Live GPT entry 0xb41800..0x747bfd7 in 512-byte sectors is exactly
+# 0x168300..0xe8f7fa in 4096-byte blocks (55,170,028 KiB, about 52.6 GiB).
+first_lba = 0x168300
+last_lba = 0xe8f7fa
+lba_bytes = 4096
+
+[kernel]
+defconfig = "m11q_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/msm8953.config", "os:configs/ios.config"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu/series"]
+
+[device_tree]
+source = "device:dts/m11q.dts"
+include_dirs = ["soc:dts"]
+
+[firmware]
+# Firmware checkout: Wsylq/uefi-m11q, with a vendor-free Samsung m11q
+# platform package intended to publish GOP over the ABL framebuffer, add
+# FDT-described memory, and integrate UniXNU RamDisk/DarwinBoot. These paths
+# and behaviors are build targets and remain unverified on the device.
+# No entry in this repository flashes the phone: Samsung ABL has no fastboot,
+# so any later hardware test must use a backed-up boot partition through
+# Odin/TWRP and must never touch the physical microSD card.
+config = "m11q"
+dsc = "Platforms/Samsung/m11qPkg/m11q.dsc"
+fd = "Build/m11qPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+# Compiles dts/m11q.dts into <tree>/dts/m11q.dtb, which [bootimg] appends.
+preflight = ["scripts/build-m11q-dtb.py"]
+submodules = ["Common/Mu", "Common/Mu_OEM_Sample", "Silicium-ACPI", "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl"]
+packages = ["{uefi}", "{uefi}/Platforms/Samsung", "{tree}/package", "{tree}/drivers/DarwinBoot", "{edk2}", "{uefi}/Common/Mu", "{uefi}/Common/Mu_OEM_Sample", "{uefi}/Silicon/Qualcomm", "{uefi}/Silicon/Silicium", "{uefi}/Silicium-ACPI", "{uefi}/Silicium-ACPI/Platforms/Samsung", "{uefi}/Silicium-ACPI/Silicon/Qualcomm"]
+
+[firmware.defines]
+# SiliciumPkg tests $(ENABLE_SECUREBOOT) in C preprocessor expressions; the
+# value must be a number even when secure boot is off.
+ENABLE_SECUREBOOT = "0"
+
+[payload]
+volume = "M11QESP"
+# 60 MiB fits below the XPU/TZ hole at 0x84A00000 with the ramdisk at
+# 0x80800000..0x84400000 and tags/DTB at 0x84800000..0x84A00000.
+size_mib = 60
+loader = "firmware"
+title = "UniXNU"
+dram_size = "0xF0000000"
+panic_screen = true
+kernel_args = ["-v", "smp=1", "serial=3", "debug=0x14e"]
+
+[payload.adt]
+# Software platform identity, not an Apple chip ID. The board seed is supplied
+# at build time through --unique-chip-id / UNIXNU_UNIQUE_CHIP_ID.
+# qcom,msm-id = <0x152 0x0> on the live m11q device tree.
+chip_id = "152"
+# DarwinBoot allocates its window below 4 GiB from the low bank added by
+# M11qBootMemoryDxe (0x10000000..0x7FFFFFFF). 1.5 GiB leaves margin for UEFI
+# allocations; change only with the memory map and first-boot log.
+owned_memory_size = "0x60000000"
+packed_data_ramdisk = true
+unique_chip_id = "required"
+
+[bootimg]
+# scripts/build-m11q-dtb.py writes this file into the build tree before the
+# firmware step. The DTB and reserved-memory nodes live in dts/m11q.dts.
+dtb = "dts/m11q.dtb"
+
+[package]
+# The UniXNU checkout, relative to this repository: scripts/package.sh reads it.
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"ios-16.7.16-20H392" = "m11q_defconfig"
+
+# The iOS 16 target uses XNU 8796, whose start.s, MakeInc.kernel and pmap
+# differ from the 10063 source the upstream arm64 series targets. This profile
+# uses a series that replaces or omits the incompatible patches (see NOTES.md).
+[os_overrides."ios-16.7.16-20H392".kernel]
+patch_series = ["os:patches/xnu/series"]

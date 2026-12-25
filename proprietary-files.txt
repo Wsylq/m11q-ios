@@ -1,0 +1,13 @@
+# Required firmware inputs for m11q.
+# Format: relative path | source archive member | SHA-256 | consumer
+#
+# No vendor blob is active. The first milestone uses a vendor-free firmware
+# build: SimpleFbDxe over the ABL framebuffer, FDT-backed memory and the
+# UniXNU RamDisk FAT payload.
+#
+# Planned inputs (names from the SDM450/MSM8953 vendor image and live DT), to
+# be added only with a lawful source, a recorded hashes file and a consumer:
+#   adsp / adspr / adspua firmware   -> ADSP audio (later)
+#   wlan / wcnss firmware            -> WCNSS Wi-Fi/Bluetooth (later)
+#   a506_zap / a506_pfp / a506_pm4   -> Adreno 506 GPU microcode (later)
+#   ili7807g panel firmware/config   -> native MDP/DSI display (later)

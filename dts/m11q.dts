@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Samsung Galaxy M11 (SM-M115F, m11q), Qualcomm SDM450 / MSM8953.
+//
+// Values were read from the live SM-M115F device tree and /proc/iomem captured
+// read-only from the stock vendor boot stack; see NOTES.md and porting.toml.
+// The shared SoC layer is soc/msm8953/dts/msm8953.dtsi.
+
+/dts-v1/;
+/include/ "msm8953.dtsi"
+
+/ {
+    model = "SAMSUNG SDM450 QRD MP1";
+    compatible = "qcom,sdm450", "qcom,msm8953";
+    qcom,msm-id = <0x152 0x0>;
+    qcom,msm-name = "SDM450";
+    qcom,pmic-id = <0x16 0x25 0 0>;
+    qcom,pmic-name = "PMI632";
+
+    // 4 GB physical DRAM. The live RAM banks are 0x10000000..0x849fffff,
+    // 0x86800000..0x86bfffff, 0x8d000000..0x8d5fffff, 0x8ee00000..0x9effffff
+    // and 0x9fb00000..0xffffffff; the addresses between them are protected
+    // by TZ/XPU or reserved, and must not be mapped or handed to XNU.
+    // ADT requires one contiguous range; reserved-memory subtracts the holes.
+    memory@10000000 {
+        device_type = "memory";
+        reg = <0x0 0x10000000 0x0 0xF0000000>;
+    };
+
+    chosen {
+        // Matches [payload] size_mib = 60 and the boot image ramdisk field at
+        // base + 0x00800000. The range ends below tags/DTB at 0x84800000.
+        linux,initrd-start = <0x80800000>;
+        linux,initrd-end = <0x84400000>;
+    };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        // Conservative XPU/TZ and vendor-firmware guard. The size is 0x0A500000,
+        // so this interval ends at 0x8EF00000 and keeps the full
+        // 0x84A00000..0x8EEFFFFF range out of UEFI and DarwinBoot. It also
+        // covers the small RAM islands reported inside this protected span.
+        xpu_guard: xpu_guard@84a00000 {
+            reg = <0x0 0x84a00000 0x0 0x0a500000>;
+            no-map;
+        };
+
+        other_ext_region: other_ext_region@84a00000 {
+            compatible = "removed-dma-pool";
+            reg = <0x0 0x84a00000 0x0 0x01e00000>;
+            no-map;
+        };
+
+        modem_region: modem_region@86c00000 {
+            compatible = "removed-dma-pool";
+            reg = <0x0 0x86c00000 0x0 0x06400000>;
+            no-map;
+        };
+
+        adsp_fw_region: adsp_fw_region@8d600000 {
+            compatible = "removed-dma-pool";
+            reg = <0x0 0x8d600000 0x0 0x01100000>;
+            no-map;
+        };
+
+        wcnss_fw_region: wcnss_fw_region@8e700000 {
+            compatible = "removed-dma-pool";
+            reg = <0x0 0x8e700000 0x0 0x00700000>;
+            no-map;
+        };
+
+        // Shared-DMA pools are declared for parity with the live vendor DT,
+        // but carry no fixed reg and are not subtracted as reservations.
+        venus_region: venus_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            alloc-ranges = <0x0 0x80000000 0x0 0x10000000>;
+            alignment = <0x0 0x00400000>;
+            size = <0x0 0x00800000>;
+        };
+
+        secure_region: secure_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            alignment = <0x0 0x00400000>;
+            size = <0x0 0x0b400000>;
+        };
+
+        qseecom_region: qseecom_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            alignment = <0x0 0x00400000>;
+            size = <0x0 0x01000000>;
+        };
+
+        qseecom_ta_region: qseecom_ta_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+            alignment = <0x0 0x00400000>;
+            size = <0x0 0x00400000>;
+        };
+
+        adsp_region: adsp_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            size = <0x0 0x00400000>;
+        };
+
+        dfps_data_mem: dfps_data_mem@90000000 {
+            reg = <0x0 0x90000000 0x0 0x00001000>;
+            label = "dfps_data_mem";
+            status = "disabled";
+        };
+
+        splash_region: splash_region@90001000 {
+            reg = <0x0 0x90001000 0x0 0x013ff000>;
+            label = "cont_splash_mem";
+        };
+
+        adsp_shmem_device_region: adsp_shmem_device_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            label = "adsp_shmem_device_mem";
+            alloc-ranges = <0x0 0xc0100000 0x0 0x08200000>;
+            alignment = <0x0 0x00400000>;
+            size = <0x0 0x00800000>;
+        };
+
+        gpu_region: gpu_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            alloc-ranges = <0x0 0x80000000 0x0 0x10000000>;
+            alignment = <0x0 0x00400000>;
+            size = <0x0 0x00800000>;
+        };
+
+        mem_dump_region: mem_dump_region {
+            compatible = "shared-dma-pool";
+            reusable;
+            size = <0x0 0x00400000>;
+        };
+
+        linux_cma: linux,cma {
+            compatible = "shared-dma-pool";
+            reusable;
+            alignment = <0x0 0x00400000>;
+            size = <0x0 0x01400000>;
+            linux,cma-default;
+        };
+
+        sec_debug_region: sec_debug_region@9f000000 {
+            compatible = "removed-dma-pool";
+            reg = <0x0 0x9f000000 0x0 0x00900000>;
+            no-map;
+        };
+
+        ss_plog: ss_plog@9f900000 {
+            compatible = "ss_plog";
+            reg = <0x0 0x9f900000 0x0 0x00200000>;
+            no-map;
+        };
+
+        ramoops: ramoops@9fb00000 {
+            compatible = "ramoops";
+            reg = <0x0 0x9fb00000 0x0 0x00100000>;
+            record-size = <0x00040000>;
+            console-size = <0x00040000>;
+            ftrace-size = <0x00040000>;
+            pmsg-size = <0x00040000>;
+        };
+    };
+};
