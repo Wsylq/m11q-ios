@@ -28,7 +28,9 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-26
+    # The macOS 26 Intel image carries the same toolchain as the arm64 image.
+    # The arm64 hosted pool repeatedly failed to acquire a runner for this job.
+    runs-on: macos-26-intel
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
