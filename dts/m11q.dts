@@ -48,12 +48,6 @@
             no-map;
         };
 
-        other_ext_region: other_ext_region@84a00000 {
-            compatible = "removed-dma-pool";
-            reg = <0x0 0x84a00000 0x0 0x01e00000>;
-            no-map;
-        };
-
         modem_region: modem_region@86c00000 {
             compatible = "removed-dma-pool";
             reg = <0x0 0x86c00000 0x0 0x06400000>;
