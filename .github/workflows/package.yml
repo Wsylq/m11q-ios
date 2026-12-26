@@ -28,9 +28,9 @@ concurrency:
 
 jobs:
   package:
-    # The macOS 26 Intel image carries the same toolchain as the arm64 image.
-    # The arm64 hosted pool repeatedly failed to acquire a runner for this job.
-    runs-on: macos-26-intel
+    # The Intel macOS runner had no Homebrew bottles and timed out in the tools
+    # step. Use the arm64 macos-26 image the reference workflow targets.
+    runs-on: macos-26
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
