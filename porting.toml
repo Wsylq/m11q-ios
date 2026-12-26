@@ -71,6 +71,7 @@ inputs = [
 ]
 configuration = [
   "[firmware] config = m11q, dsc = Platforms/Samsung/m11qPkg/m11q.dsc, fd = Build/m11qPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd and preflight scripts/build-m11q-dtb.py.",
+  "[firmware] patches lists the five Resources/MuPatches files (AsmMacroLib, Auth-Service, Boot-Manager, Timer, Usb-Bus) applied to the shared Mu_Basecore tree, matching the standalone build_uefi.py list.",
   "The firmware DTB is built from dts/m11q.dts and appended to the boot image kernel field; the boot image carries base 0x80000000, kernel offset 0x8000, ramdisk offset 0x00800000, tags offset 0x04800000 and 2048-byte pages.",
   "Firmware memory map reserves Display Reserved 0x90001000+0x013ff000 and DXE/FV/stack regions at 0x96000000..0x9c400000; BootMemoryDxe adds the free DRAM.",
 ]
@@ -79,6 +80,7 @@ procedure = [
   "Review the generated boot.img layout and package manifest before attempting any boot-partition write.",
 ]
 findings = [
+  "The standalone WSL RELEASE build completed with 0053 Images Verified and produced a 3145728-byte SILICIUM_UEFI.fd and a 493568-byte Mu-m11q.img; the kernel field is gzip(BootShim.bin + FD) with the 4727-byte m11q.dtb appended to the stream.",
   "The stock boot image header is v2 with kernel at 0x80008000, ramdisk at 0x82000000, tags at 0x81e00000, page size 0x800 and DTB address 0x181f00000; ABL compatibility with a v1 boot image plus appended DTB is not verified.",
   "The XPU hole at 0x84a00000 limits the payload/ramdisk choice: 60 MiB gives ramdisk 0x80800000..0x84400000 and tags/DTB 0x84800000..0x84a00000.",
   "The live panel uses a 2944-byte scan-out stride while SimpleFbDxe assumes width x 4 (2880 bytes); this mismatch must be checked from the first boot display.",
@@ -88,8 +90,8 @@ completion = [
   "A boot-partition backup and restore path is verified before any hardware write, and no operation touches /dev/block/mmcblk1*.",
 ]
 limits = [
-  "No m11q firmware image has been compiled by CI yet.",
-  "Samsung ABL boot-image acceptance for header v1 with appended DTB is unverified.",
+  "The standalone firmware build is verified locally in WSL; the integrated CI package build using the pinned UniXNU framework has not yet completed.",
+  "Samsung ABL boot-image acceptance for header v1 with appended DTB is unverified, and no firmware has booted on the phone.",
 ]
 next_action = [
   "Push the paired repositories, run the package workflow and inspect compiler, payload-size and DT validation failures.",
@@ -430,7 +432,7 @@ procedure = [
 findings = [
   "The 60 MiB payload cap leaves about 57 MiB usable; the kernel, ADT, trust cache and compressed payload must fit or the geometry must be revised.",
   "The workflow uploads build-logs on failure and Mu-m11q.img plus manifest on success.",
-  "A full local packaging environment is absent on this host; CI on macos-26 is the verification path.",
+  "The local packaging environment is incomplete on this host; standalone firmware build verification ran in WSL, while the integrated XNU and payload package runs in CI on macos-26 and has not completed yet.",
 ]
 completion = [
   "The workflow completes and publishes Mu-m11q.img with package.manifest.json.",
