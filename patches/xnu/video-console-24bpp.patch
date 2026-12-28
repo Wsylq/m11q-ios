@@ -1,0 +1,185 @@
+diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
+index 384118e..1d2062e 100644
+--- a/osfmk/console/video_console.c
++++ b/osfmk/console/video_console.c
+@@ -1260,7 +1260,7 @@ vcputc(char c)
+  */
+ static unsigned char vc_color_index_table[33] =
+ {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-   1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 2 };
++   1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 2 };
+ 
+ static uint32_t vc_colors[8][4] = {
+ 	{ 0xFFFFFFFF, 0x00000000, 0x00000000, 0x00000000 },     /* black */
+@@ -1336,6 +1336,39 @@ vc_clear_screen(unsigned int xx, unsigned int yy, unsigned int scrreg_top,
+ 		return;
+ 	}
+ 
++	if (vinfo.v_depth == 24) {
++		uint8_t *p24, *end24;
++		uint32_t color;
++		unsigned int first, last;
++
++		switch (which) {
++		case 0:		/* To end of screen	 */
++			gc_clear_line(xx, yy, 0);
++			first = (yy < scrreg_bottom - 1) ? (yy + 1) * ISO_CHAR_HEIGHT : scrreg_bottom * ISO_CHAR_HEIGHT;
++			last = scrreg_bottom * ISO_CHAR_HEIGHT;
++			break;
++		case 1:		/* To start of screen	 */
++			gc_clear_line(xx, yy, 1);
++			first = scrreg_top * ISO_CHAR_HEIGHT;
++			last = (yy > scrreg_top) ? yy * ISO_CHAR_HEIGHT : first;
++			break;
++		default:	/* Whole screen		 */
++			first = scrreg_top * ISO_CHAR_HEIGHT;
++			last = (scrreg_bottom == vinfo.v_rows) ? vinfo.v_height : scrreg_bottom * ISO_CHAR_HEIGHT;
++			break;
++		}
++
++		color = vc_color_back & 0xFFFFFF;
++		p24 = (uint8_t *)vinfo.v_baseaddr + (size_t)first * vinfo.v_rowbytes;
++		end24 = (uint8_t *)vinfo.v_baseaddr + (size_t)last * vinfo.v_rowbytes;
++		for (; p24 < end24; p24 += 3) {
++			p24[0] = (uint8_t)color;
++			p24[1] = (uint8_t)(color >> 8);
++			p24[2] = (uint8_t)(color >> 16);
++		}
++		return;
++	}
++
+ 	linelongs = vinfo.v_rowbytes * (ISO_CHAR_HEIGHT >> 2);
+ 	rowline = vinfo.v_rowscanbytes >> 2;
+ 	rowlongs = vinfo.v_rowbytes >> 2;
+@@ -1399,6 +1432,11 @@ vc_render_char(unsigned char ch, unsigned char *renderptr, short newdepth)
+ 			case 16:
+ 				*current.shortptr++ = (*theChar & mask) ? 0xFFFF : 0;
+ 				break;
++			case 24:
++				*current.charptr++ = (*theChar & mask) ? 0xFF : 0;
++				*current.charptr++ = (*theChar & mask) ? 0xFF : 0;
++				*current.charptr++ = (*theChar & mask) ? 0xFF : 0;
++				break;
+ 
+ 			case 30:
+ 			case 32:
+@@ -1611,6 +1649,51 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+ 	}
+ }
+ 
++static void
++vc_paint_char_24(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
++    __unused unsigned char ch_previous, __unused int attrs_previous)
++{
++	unsigned char *theChar;
++	unsigned char *where;
++	int i;
++
++	if (vc_rendered_font) {
++		theChar = vc_rendered_font + (ch * vc_rendered_char_size);
++	} else {
++		vc_render_char(ch, vc_rendered_char, 24);
++		theChar = vc_rendered_char;
++	}
++	where = (unsigned char *)(vinfo.v_baseaddr +
++	    (yy * ISO_CHAR_HEIGHT * vinfo.v_rowbytes) +
++	    (xx * ISO_CHAR_WIDTH * 3));
++
++	for (i = 0; i < ISO_CHAR_HEIGHT; i++) {
++		unsigned char *store = where;
++		int x, lastpixel = 0;
++		for (x = 0; x < 8; x++) {
++			int on = *theChar, save = on;
++			uint32_t pixel;
++			if ((attrs & ATTR_BOLD) && lastpixel && !save) {
++				on = 1;
++			}
++			if (attrs & ATTR_REVERSE) {
++				on = !on;
++			}
++			if ((attrs & ATTR_UNDER) && i == ISO_CHAR_HEIGHT - 1) {
++				on = !on;
++			}
++			pixel = on ? vc_color_fore : vc_color_back;
++			store[0] = (unsigned char)pixel;
++			store[1] = (unsigned char)(pixel >> 8);
++			store[2] = (unsigned char)(pixel >> 16);
++			store += 3;
++			theChar += 3;
++			lastpixel = save;
++		}
++		where = (unsigned char *)(((unsigned char *)where) + vinfo.v_rowbytes);
++	}
++}
++
+ static void
+ vc_paint_char(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+     unsigned char ch_previous, int attrs_previous)
+@@ -1627,6 +1710,10 @@ vc_paint_char(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+ 		vc_paint_char_16(xx, yy, ch, attrs, ch_previous,
+ 		    attrs_previous);
+ 		break;
++	case 24:
++		vc_paint_char_24(xx, yy, ch, attrs, ch_previous,
++		    attrs_previous);
++		break;
+ 	case 30:
+ 	case 32:
+ 		vc_paint_char_32(xx, yy, ch, attrs, ch_previous,
+@@ -1721,6 +1808,13 @@ vc_reverse_cursor(unsigned int xx, unsigned int yy)
+ 				where[col] = ~where[col];
+ 			}
+ 			break;
++		case 24: {
++			unsigned char *p = (unsigned char *)where;
++			for (col = 0; col < ISO_CHAR_WIDTH * 3; col++) {
++				p[col] = (unsigned char)~p[col];
++			}
++			break;
++		}
+ 		case 32:
+ 			for (col = 0; col < 8; col++) {
+ 				where[col] = ~where[col];
+@@ -1740,6 +1834,21 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+ 		return;
+ 	}
+ 
++	if (vinfo.v_depth == 24) {
++		size_t linelen = (size_t)vinfo.v_rowbytes * ISO_CHAR_HEIGHT;
++		unsigned char *to = (unsigned char *)vinfo.v_baseaddr +
++		    (linelen * scrreg_bottom) - (vinfo.v_rowbytes - vinfo.v_rowscanbytes);
++		unsigned char *from = to - (linelen * num);
++		unsigned int rows = ((scrreg_bottom - scrreg_top) - num) * ISO_CHAR_HEIGHT;
++
++		while (rows-- > 0) {
++			bcopy(from, to, vinfo.v_rowscanbytes);
++			from -= vinfo.v_rowbytes;
++			to -= vinfo.v_rowbytes;
++		}
++		return;
++	}
++
+ 	linelongs = vinfo.v_rowbytes * (ISO_CHAR_HEIGHT >> 2);
+ 	rowline = vinfo.v_rowbytes >> 2;
+ 	rowscanline = vinfo.v_rowscanbytes >> 2;
+@@ -1774,6 +1883,20 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+ 		return;
+ 	}
+ 
++	if (vinfo.v_depth == 24) {
++		size_t linelen = (size_t)vinfo.v_rowbytes * ISO_CHAR_HEIGHT;
++		unsigned char *to = (unsigned char *)vinfo.v_baseaddr + (linelen * scrreg_top);
++		unsigned char *from = to + (linelen * num);
++		unsigned int rows = ((scrreg_bottom - scrreg_top) - num) * ISO_CHAR_HEIGHT;
++
++		while (rows-- > 0) {
++			bcopy(from, to, vinfo.v_rowscanbytes);
++			from += vinfo.v_rowbytes;
++			to += vinfo.v_rowbytes;
++		}
++		return;
++	}
++
+ 	linelongs = vinfo.v_rowbytes * (ISO_CHAR_HEIGHT >> 2);
+ 	rowline = vinfo.v_rowbytes >> 2;
+ 	rowscanline = vinfo.v_rowscanbytes >> 2;

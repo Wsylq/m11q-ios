@@ -44,6 +44,12 @@ if [ -s "$OUT/dtc.log" ]; then
 fi
 pass "dtc ($(stat -c %s "$OUT/m11q.dtb") bytes)"
 
+# 1b. The boot-image DTB is the full board FDT with MP1 IDs, initrd and XPU guard.
+mkdir -p "$OUT/bootdtb"
+(cd "$OUT/bootdtb" && UNIXNU_DEVICE="$DEVICE" python3 "$DEVICE/scripts/build-m11q-dtb.py" >/dev/null) \
+    || fail "build-m11q-dtb.py"
+pass "boot dtb ($(stat -c %s "$OUT/bootdtb/dts/m11q-boot.dtb") bytes)"
+
 # 2. ADT generation with the board memory and CPU set.
 python3 "$UNIXNU/scripts/make-adt.py" --dtb "$OUT/m11q.dtb" \
     --os-profile "$UNIXNU/profiles/os/$PROFILE/profile.toml" \

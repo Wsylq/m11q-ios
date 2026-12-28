@@ -45,7 +45,8 @@ include_dirs = ["soc:dts"]
 config = "m11q"
 dsc = "Platforms/Samsung/m11qPkg/m11q.dsc"
 fd = "Build/m11qPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
-# Compiles dts/m11q.dts into <tree>/dts/m11q.dtb, which [bootimg] appends.
+# Compiles dts/m11q-boot.dts into <tree>/dts/m11q-boot.dtb, which [bootimg]
+# appends. The ADT tree is built separately from [device_tree] dts/m11q.dts.
 preflight = ["scripts/build-m11q-dtb.py"]
 # Same Mu_Basecore patches as the standalone build_uefi.py applies. The
 # integrated firmware step builds the shared EDK2 tree directly, so list them
@@ -73,8 +74,11 @@ size_mib = 60
 loader = "firmware"
 title = "UniXNU"
 dram_size = "0xF0000000"
-panic_screen = true
+panic_screen = false
 kernel_args = ["-v", "smp=1", "serial=3", "debug=0x14e"]
+# Reboot 6 s after the MMU is on so the next flash distinguishes an MMU fault
+# from a later silent stall before the video console exists.
+entry_probe_reset_delay = 6
 
 [payload.adt]
 # Software platform identity, not an Apple chip ID. The board seed is supplied
@@ -90,8 +94,10 @@ unique_chip_id = "required"
 
 [bootimg]
 # scripts/build-m11q-dtb.py writes this file into the build tree before the
-# firmware step. The DTB and reserved-memory nodes live in dts/m11q.dts.
-dtb = "dts/m11q.dtb"
+# firmware step. Android boot header v1 carries the full board FDT (with
+# qcom,msm-id and qcom,board-id); [device_tree] dts/m11q.dts stays the small
+# ADT hardware tree.
+dtb = "dts/m11q-boot.dtb"
 
 [package]
 # The UniXNU checkout, relative to this repository: scripts/package.sh reads it.

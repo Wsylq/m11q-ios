@@ -16,6 +16,8 @@
     qcom,msm-name = "SDM450";
     qcom,pmic-id = <0x16 0x25 0 0>;
     qcom,pmic-name = "PMI632";
+    /* Hardware MP1 variant, matching the selected DTBO overlay 7. */
+    qcom,board-id = <0x0b 0xf6>;
 
     // 4 GB physical DRAM. The live RAM banks are 0x10000000..0x849fffff,
     // 0x86800000..0x86bfffff, 0x8d000000..0x8d5fffff, 0x8ee00000..0x9effffff
