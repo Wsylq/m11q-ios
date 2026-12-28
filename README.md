@@ -15,17 +15,17 @@ profile, a local `msm8953` SoC layer and the `m11q_defconfig` board overrides.
 ## Status
 
 A local WSL2 Linux integrated release build (pinned UniXNU `b936519`, local
-test seed) completed through `package.sh` and passed the host checks. **No image
-has been booted on this phone, and the GitHub package workflow has not yet
-completed on a fresh runner.**
+test seed) and the GitHub Actions package workflow on `macos-26` arm64
+(run `52234095389`, commit `6a6ee57`) completed through `package.sh` and passed
+the host checks. **No image has been booted on this phone.**
 
 | Area | State | Notes |
 | --- | --- | --- |
 | Board identity, feeds, lock | Authored | `board.toml`, `feeds.toml`, `unixnu.lock`, vendored iOS 16 profile |
 | SoC DTS / board DTS | Host-checked | 8x A53, GICv2, timer, eMMC, UART, reservations; `dtc` and `make-adt.py` pass |
-| ArmCpu GICv2 driver | Host-compiled | `drivers/ArmCpu/ArmCpu.cpp`, `smp=1` gated; linked, not run on hardware |
-| UEFI firmware | Built locally | vendor-free `SILICIUM_UEFI.fd` from `uefi-m11q`; five MuPatches applied |
-| XNU kernel / payload | Built locally | 55,648,256-byte `kernel.macho`; prelink candidate remains runtime-unqualified |
+| ArmCpu GICv2 driver | Host-compiled | `drivers/ArmCpu/ArmCpu.cpp`, `smp=1` gated; linked locally and in CI, not run on hardware |
+| UEFI firmware | Built locally and in CI | vendor-free `SILICIUM_UEFI.fd` from `uefi-m11q`; five MuPatches applied |
+| XNU kernel / payload | Built locally and in CI | CI `kernel.macho` 56,565,760 bytes; prelink candidate remains runtime-unqualified |
 | Storage, display, input, GPU, audio, network, power | Planned | no m11q drivers selected yet |
 
 ## Live hardware values

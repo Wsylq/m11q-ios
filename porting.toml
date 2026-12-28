@@ -4,13 +4,13 @@ schema_version = 1
 name = "m11q"
 soc = "MSM8953"
 os_profile = "ios-16.7.16-20H392"
-summary = "Samsung Galaxy M11 (SM-M115F), SDM450 / MSM8953, 8x Cortex-A53 / ARMv8.0. Format 2 device repository targeting the unmodified iPhone X (iPhone10,3) iOS 16.7.16 image; local Linux packaging builds Mu-m11q.img and host checks pass, but no UEFI/XNU image has booted on hardware."
+summary = "Samsung Galaxy M11 (SM-M115F), SDM450 / MSM8953, 8x Cortex-A53 / ARMv8.0. Format 2 device repository targeting the unmodified iPhone X (iPhone10,3) iOS 16.7.16 image; local Linux packaging and the GitHub macOS package workflow build Mu-m11q.img and host checks pass, but no UEFI/XNU image has booted on hardware."
 
 [[area]]
 id = "configuration"
 status = "host-verified"
 components = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot"]
-paths = ["board.toml", "feeds.toml", "unixnu.lock", "soc/**", "configs/**", "dts/**", "drivers/**", "profiles/**", "scripts/**", ".github/**", ".githooks/**", ".gitignore", "local.toml.example"]
+paths = ["board.toml", "feeds.toml", "unixnu.lock", "patches/**", "soc/**", "configs/**", "dts/**", "drivers/**", "profiles/**", "scripts/**", ".github/**", ".githooks/**", ".gitignore", "local.toml.example"]
 inputs = [
   "Samsung Galaxy M11 SM-M115F (m11q), Qualcomm SDM450 / MSM8953, 8x Cortex-A53 MPIDR 0x0..0x3 and 0x100..0x103; live qcom,msm-id = <0x152 0x0>.",
   "Unmodified iPhone X (iPhone10,3) / iOS 16.7.16 / 20H392 image with 4 KiB pages; Cortex-A53 is ARMv8.0 without pointer authentication, so the arm64 profile is selected.",
@@ -47,12 +47,12 @@ completion = [
   "The first hardware boot attempt has a verified boot-partition backup/restore route and leaves the physical microSD untouched.",
 ]
 limits = [
-  "Host verification covers the local Linux build and checks only; fresh CI output is still pending runner availability and no image has been booted on the phone.",
-  "The local artifacts use a local test seed and differ from CI artifacts generated with the encrypted UNIXNU_UNIQUE_CHIP_ID secret.",
+  "Host verification covers the local Linux build and checks plus the successful GitHub package workflow run 52234095389 on commit 6a6ee57; no image has been booted on the phone.",
+  "The local artifacts use a local test seed and differ from CI artifacts generated with the encrypted UNIXNU_UNIQUE_CHIP_ID secret and the macOS runner toolchain.",
   "Cortex-A53 SMP bring-up through PSCI and the m11q GICv2 ArmCpu path have not run on this phone.",
 ]
 next_action = [
-  "Push both repositories, compare a fresh package.yml run with the local verified manifest, then prepare a boot-partition backup and restore plan before any hardware test.",
+  "Keep package.yml green on later commits and prepare a verified boot-partition backup and restore plan before any hardware test.",
 ]
 evidence = [
   { kind = "source", reference = "board.toml", result = "Format 2 m11q board identity, userdata geometry, firmware, payload and package settings." },
@@ -91,6 +91,7 @@ findings = [
   "The live panel uses a 2944-byte scan-out stride while SimpleFbDxe assumes width x 4 (2880 bytes); this mismatch must be checked from the first boot display.",
   "The local integrated Linux build applied the five listed MuPatches to the shared mu_basecore feed and produced a 3,145,728-byte SILICIUM_UEFI.fd (sha256 a129a41762694cb53ec4ccd1568f38b6a4284eb513a51f881118065066daea41) with a valid _FVH at offset 40; the earlier standalone RELEASE build also completed with 0053 Images Verified.",
   "The integrated FD hash differs from the earlier standalone FD, so byte identity between those two artifacts is not claimed; both are vendor-free builds of m11qPkg.",
+  "The GitHub package workflow run 52234095389 on commit 6a6ee57 also succeeded; extracting its boot kernel payload yields a 3,145,728-byte FD (sha256 401ff295be6cece02c077314ea6ef1a80baa4caeb0f43a911e7468c774f3b490) with _FVH at offset 40, distinct from the local test-seed FD hash from the different build environment.",
   "Mu_Basecore keeps CRLF source bytes, so uefi-m11q stores Resources/MuPatches as CRLF bytes with *.patch -text; LF-normalized patches fail plain git apply.",
 ]
 completion = [
@@ -98,11 +99,11 @@ completion = [
   "A boot-partition backup and restore path is verified before any hardware write, and no operation touches /dev/block/mmcblk1*.",
 ]
 limits = [
-  "The integrated firmware step is host-verified locally and the fresh GitHub workflow is still pending runner capacity; host success does not establish ABL acceptance or runtime behavior.",
+  "The integrated firmware step is host-verified locally and in GitHub package run 52234095389; host success does not establish ABL acceptance or runtime behavior.",
   "Samsung ABL boot-image acceptance for header v1 with appended DTB is unverified, and no firmware has booted on the phone.",
 ]
 next_action = [
-  "Push both repositories, compare fresh CI firmware output with the local manifest, and keep the boot-partition backup/restore plan as a prerequisite for any hardware write.",
+  "Keep package.yml green on later commits and keep the boot-partition backup/restore plan as a prerequisite for any hardware write.",
 ]
 evidence = [
   { kind = "source", reference = "proprietary-files.txt", result = "No active vendor blob entries; firmware is vendor-free." },
@@ -140,11 +141,11 @@ completion = [
   "A clean shutdown/park path never writes GICv3 system registers on the Cortex-A53.",
 ]
 limits = [
-  "ArmCpu is host-compiled and linked only; no build has run on the phone and fresh CI compilation is still pending runner capacity.",
+  "ArmCpu is host-compiled and linked only; no build has run on the phone and the GitHub compile is verified by package run 52234095389.",
   "PSCI conduit and GICv2 MMIO behavior on the live phone are unverified.",
 ]
 next_action = [
-  "Use the local build as the baseline for a fresh CI compile check, then verify secondary-core step logs from a serial console after hardware backup/restore prerequisites.",
+  "Keep package.yml green on later commits, then verify secondary-core step logs from a serial console after hardware backup/restore prerequisites.",
 ]
 evidence = [
   { kind = "source", reference = "drivers/ArmCpu/ArmCpu.cpp", result = "GICv2 ArmCpu driver with smp=1 gating and PSCI start." },
@@ -445,7 +446,10 @@ findings = [
   "The workflow uploads build-logs on failure and Mu-m11q.img plus manifest on success.",
   "The local WSL2 Linux integrated release build completed through the verify step at device commit f4f2915 with pinned UniXNU b936519 and a local test seed. It produced boot.img (63,406,080 bytes, sha256 9a9e42ce817885789f353d41c21f5856539e63ff4c77a1bdd3811eb83cada814), payload.img (60 MiB, sha256 0060763ec0c33ade5270a5d7811e9bea7154d1cd7f8f2f854b828b258f36e53c) and kernel.macho (55,648,256 bytes, sha256 0201346b6a952878acfbc666fb0b0be6e481773c5d4fed57a9e89ec064d9a015).",
   "Parsing the local image confirmed header v1, 2048-byte pages, kernel load 0x80008000, ramdisk load 0x80800000 with size 60 MiB (ending 0x84400000), tags 0x84800000, a 488,428-byte kernel field holding gzip(192-byte BootShim + 3,145,728-byte FD) followed by the 4,727-byte hardware DTB, and a ramdisk equal to payload.img with FAT32 label M11QESP, EFI/UniXNU/unixnu.toml, entry-probe-patched kernel.macho and 14,072-byte kernel.macho.adt.",
-  "The local build artifacts belong to the local test seed; CI artifacts will differ when UNIXNU_UNIQUE_CHIP_ID resolves to the encrypted repository secret.",
+  "GitHub package run 52234095389 on commit 6a6ee57 succeeded on the arm64 macos-26 runner in 12m36s. Its Mu-m11q artifact contains Mu-m11q.img (63,518,720 bytes, sha256 fc74a01571e05574ce9eab843a3c51e95776e3af942c71532013446a56dd86c0) and package.manifest.json (7,750 bytes, sha256 4661f39563ab5f7f6421de2d451df67e5e45fb71a602c0a15fa4ecb6b13831d3).",
+  "Parsing the CI boot image confirmed the same header v1 geometry and offsets: kernel_size 600,903 at kernel_addr 0x80008000, ramdisk at 0x80800000..0x84400000 (60 MiB, equal to manifest payload.img sha256 f949a2e3085c09c697534693ecb3a179b3e6d484fb0da0f94f7b2f07015f1457), tags at 0x84800000, no second or recovery-DTBO payload, and no overlap with the XPU/TZ hole 0x84a00000..0x8eefffff.",
+  "The CI kernel field decompresses to 3,145,920 bytes (192-byte BootShim + FD) with the 4,727-byte DTB tail (sha256 575e9f7bf3387ade66dace71fa7d9c7b5bb7c9a0f919a7489bc22f2c182212fb) equal to the locally generated hardware.dtb; the CI payload FAT32 M11QESP holds unixnu.toml, 14,072-byte kernel.macho.adt and entry-probe-patched kernel.macho (56,565,760 bytes, sha256 e0170075b85e4943c658d58ee5f095c9c1b14ec9cd6ab7bc32fcdc3d9c75a5ba).",
+  "CI and local artifacts differ in hashes and kernel size because the build environment and UNIXNU_UNIQUE_CHIP_ID seed differ; the CI manifest records the pre-entry-probe kernel.macho as 56,565,760 bytes sha256 a94da9690c9a455f58ad5cd54de5fc0dfdeec705a72222c7d9e9d9974caf99f5.",
   "An attempt on macos-26-intel ran for 3 hours and hit the workflow timeout in the Homebrew tools step because Homebrew no longer builds bottles for Intel macOS; the reference arm64 macos-26 runner is used instead.",
 ]
 completion = [
@@ -453,16 +457,17 @@ completion = [
   "Boot image tools accept the m11q geometry and payload size.",
 ]
 limits = [
-  "Host packaging is verified locally, but the GitHub workflow has not completed on a fresh runner and no image has been booted on the phone.",
-  "Samsung ABL acceptance of the header v1 image with appended DTB is still an open risk; local artifacts are tied to a local test seed and must not be flashed without backups and authorization.",
+  "Host packaging is verified locally and in GitHub package run 52234095389, but no image has been booted on the phone.",
+  "Samsung ABL acceptance of the header v1 image with appended DTB is still an open risk; local artifacts are tied to a local test seed and CI artifacts to the repository secret, and neither must be flashed without verified backups and authorization.",
 ]
 next_action = [
-  "Push both repositories, compare a fresh package.yml run with the local verified manifest, then prepare a boot-partition backup and restore plan before any hardware test.",
+  "Keep package.yml green on later commits, compare any new artifact with run 52234095389 and the local verified values, then prepare a boot-partition backup and restore plan before any hardware test.",
 ]
 evidence = [
   { kind = "source", reference = "board.toml", result = "Payload, ADT, firmware and boot image inputs." },
   { kind = "source", reference = ".github/workflows/package.yml", result = "macOS package workflow with check-patches, build logs, single image and manifest artifacts." },
   { kind = "host", reference = "scripts/package.sh", command = "UNIXNU_TOOLCHAIN=/opt/unixnu-linux JOBS=16 UNIXNU_UNIQUE_CHIP_ID=<local-test-seed> scripts/package.sh --os ios-16.7.16-20H392 --uefi ../uefi-m11q --target RELEASE --ipsw <local-iPhone10,3-16.7.16-IPSW> --no-deps", revision = "f4f29153f2a8156304d6b3f84c7387a53ae1da13", result = "Integrated release build completed all steps and produced Mu-m11q.img, payload.img, kernel.macho and package.manifest.json; geometry and payload were parsed and verified on the host." },
+  { kind = "host", reference = "https://github.com/Wsylq/m11q-ios/actions/runs/52234095389", command = "gh run view 52234095389 --json status,conclusion,headSha,url", revision = "6a6ee57412eb63da1d1d1091db50309300d37973", result = "GitHub Actions package workflow succeeded on macos-26 arm64; Mu-m11q.img, package.manifest.json, boot geometry and payload contents were downloaded and verified on the host." },
 ]
 
 [[area]]

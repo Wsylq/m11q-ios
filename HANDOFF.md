@@ -10,9 +10,11 @@
   b936519, device commit `f4f2915`, local test seed) passed and produced
   `Mu-m11q.img` (63,406,080 bytes, sha256 `9a9e42ce...`) plus
   `package.manifest.json` and `SILICIUM_UEFI.fd` (sha256 `a129a417...`).
-- The local image geometry and payload were parsed and verified; the full
-  hashes and contents are in `NOTES.md`. No image has been booted on the phone
-  and the GitHub workflow has not yet completed on a fresh hosted runner.
+- The local image geometry and payload were parsed and verified. GitHub
+  package run `52234095389` on commit `6a6ee57` also succeeded on the arm64
+  `macos-26` runner: `Mu-m11q.img` is 63,518,720 bytes, sha256
+  `fc74a015...`, with the same geometry and DTB. CI hashes and payload details
+  are in `NOTES.md` and `porting.toml`. No image has been booted on the phone.
 
 ## Immediate sequence
 
@@ -20,13 +22,12 @@
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
    the CRLF `Mu_Basecore` feed; push later `m11q-ios` changes before expecting
    a fresh package run.
-2. Let `package.yml` run on the arm64 `macos-26` runner when capacity is
-   available (or dispatch it manually). The repository secret
-   `UNIXNU_UNIQUE_CHIP_ID` already exists; CI artifacts will differ from the
-   local test-seed artifacts.
-3. Compare the fresh CI `package.manifest.json`, `Mu-m11q.img` geometry and
-   `SILICIUM_UEFI.fd` against the local verified values. If CI fails, inspect
-   compiler, payload-size and DT logs.
+2. `package.yml` succeeded for commit `6a6ee57` (run `52234095389`). Each later
+   push triggers it again; let it finish on the arm64 `macos-26` runner and
+   compare the artifact against run `52234095389` and the local values. The
+   repository secret `UNIXNU_UNIQUE_CHIP_ID` supplies the CI seed; CI artifacts
+   differ from the local test-seed artifacts.
+3. If CI fails, inspect compiler, payload-size and DT logs in the run.
 4. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
@@ -51,6 +52,6 @@
 - `HAS_PSCI_MEMPROTECT_FAILING_ERRATA`, `PcdClusterCount` and exact
   `TzAppsRegnAddr/Size` values are unverified for this SDM450.
 - SimpleFbDxe stride assumption (width x 4 = 2880) versus live fb0 stride 2944.
-- Payload content fits the 57 MiB usable cap (kernel ~53.1 MiB plus ADT and
-  config) in the 60 MiB container; verify fresh CI payload packing reports the
-  same margin. Host build success does not verify ABL acceptance.
+- Payload content fits the 57 MiB usable cap (CI kernel 56,565,760 bytes plus
+  14,072-byte ADT and config fit the 60 MiB container). Host and CI build
+  success does not verify ABL acceptance.

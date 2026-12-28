@@ -95,3 +95,43 @@ hardware boot; the physical microSD was not touched.
   when `UNIXNU_UNIQUE_CHIP_ID` resolves to the repository secret. Host
   verification does not establish ABL acceptance, runtime behavior or a
   hardware boot.
+
+## GitHub Actions package verification (run 52234095389)
+
+The `package` workflow on the arm64 `macos-26` runner succeeded for commit
+`6a6ee57` in 12m36s (run
+[52234095389](https://github.com/Wsylq/m11q-ios/actions/runs/52234095389)).
+The `Mu-m11q` artifact contains `Mu-m11q.img` and `package.manifest.json`:
+
+- `Mu-m11q.img`: 63,518,720 bytes, sha256
+  `fc74a01571e05574ce9eab843a3c51e95776e3af942c71532013446a56dd86c0`.
+- `package.manifest.json`: 7,750 bytes, sha256
+  `4661f39563ab5f7f6421de2d451df67e5e45fb71a602c0a15fa4ecb6b13831d3`.
+- Manifest outputs: `boot.img` matches the image above; `payload.img` is
+  62,914,560 bytes, sha256
+  `f949a2e3085c09c697534693ecb3a179b3e6d484fb0da0f94f7b2f07015f1457`;
+  the pre-entry-probe `kernel.macho` is 56,565,760 bytes, sha256
+  `a94da9690c9a455f58ad5cd54de5fc0dfdeec705a72222c7d9e9d9974caf99f5`.
+
+Parsing the CI image confirmed the same layout as the local build:
+
+- Android header v1, 2048-byte pages, `kernel_size` 600,903 at
+  `kernel_addr 0x80008000`, `ramdisk_size` 62,914,560 at
+  `0x80800000..0x84400000`, `tags_addr 0x84800000`, and no second or
+  recovery-DTBO payload. The kernel, ramdisk and tags/DTB window do not
+  overlap the XPU/TZ hole `0x84a00000..0x8eefffff`.
+- The kernel field is a gzip stream that expands to 3,145,920 bytes: the
+  192-byte `BootShim.bin` plus a 3,145,728-byte `SILICIUM_UEFI.fd` (sha256
+  `401ff295be6cece02c077314ea6ef1a80baa4caeb0f43a911e7468c774f3b490`,
+  `_FVH` at offset 40). The 4,727-byte DTB tail (sha256
+  `575e9f7bf3387ade66dace71fa7d9c7b5bb7c9a0f919a7489bc22f2c182212fb`)
+  is identical to the locally generated `hardware.dtb`.
+- The ramdisk equals manifest `payload.img`; its FAT32 volume `M11QESP`
+  contains `EFI/UniXNU/unixnu.toml` (348 bytes, args
+  `-v smp=1 serial=3 debug=0x14e`), `EFI/UniXNU/Payloads/kernel.macho.adt`
+  (14,072 bytes) and the entry-probe-patched `kernel.macho` (56,565,760 bytes,
+  sha256 `e0170075b85e4943c658d58ee5f095c9c1b14ec9cd6ab7bc32fcdc3d9c75a5ba`).
+
+The CI and local artifacts differ in hashes and kernel size because the build
+environment and `UNIXNU_UNIQUE_CHIP_ID` seed differ; neither has been booted
+on hardware.
