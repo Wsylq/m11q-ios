@@ -14,16 +14,18 @@ profile, a local `msm8953` SoC layer and the `m11q_defconfig` board overrides.
 
 ## Status
 
-Only the repository/configuration layer is authored. **No UEFI or XNU image
-has been built or booted on this phone yet.**
+A local WSL2 Linux integrated release build (pinned UniXNU `b936519`, local
+test seed) completed through `package.sh` and passed the host checks. **No image
+has been booted on this phone, and the GitHub package workflow has not yet
+completed on a fresh runner.**
 
 | Area | State | Notes |
 | --- | --- | --- |
 | Board identity, feeds, lock | Authored | `board.toml`, `feeds.toml`, `unixnu.lock`, vendored iOS 16 profile |
-| SoC DTS / board DTS | Authored, not dtc-verified locally | 8x A53, GICv2, timer, eMMC, UART, reservations |
-| ArmCpu GICv2 driver | Authored, not compiled | `drivers/ArmCpu/ArmCpu.cpp`, `smp=1` gated |
-| UEFI firmware | Authored in `uefi-m11q` | vendor-free; supports framebuffer GOP and FDT memory |
-| XNU kernel / payload | Not built | CI package workflow is the next step |
+| SoC DTS / board DTS | Host-checked | 8x A53, GICv2, timer, eMMC, UART, reservations; `dtc` and `make-adt.py` pass |
+| ArmCpu GICv2 driver | Host-compiled | `drivers/ArmCpu/ArmCpu.cpp`, `smp=1` gated; linked, not run on hardware |
+| UEFI firmware | Built locally | vendor-free `SILICIUM_UEFI.fd` from `uefi-m11q`; five MuPatches applied |
+| XNU kernel / payload | Built locally | 55,648,256-byte `kernel.macho`; prelink candidate remains runtime-unqualified |
 | Storage, display, input, GPU, audio, network, power | Planned | no m11q drivers selected yet |
 
 ## Live hardware values
@@ -54,8 +56,13 @@ pinned, so `feeds.toml` carries only the local `msm8953` SoC feed.
 - `drivers/ArmCpu/ArmCpu.cpp` - device-owned GICv2 CPU driver (build input).
 - `scripts/build-m11q-dtb.py` - firmware preflight DTB compiler.
 - `scripts/check-m11q.sh` - offline host checks against a UniXNU checkout.
-- `patches/` and `profiles/os/ios-16.7.16-20H392/` - unchanged iOS 16 patch/profile set.
-- `porting.toml` - 13 structured porting areas with honest planned status.
+- `patches/` and `profiles/os/ios-16.7.16-20H392/` - iOS 16 profile and
+  device XNU compatibility patches (clang kalloc typing, UIO alignment, APFS
+  vfs lookup and XnuPrelink sparse index).
+- `scripts/emit-prelink-m11q.py` - verifies the iOS 16.7.16 Libm literal pool
+  and delegates to the XnuPrelink kit tool.
+- `porting.toml` - 13 structured porting areas; configuration, firmware, CPU
+  and packaging are `host-verified`, the remaining areas are `planned`.
 
 ## Build and checks
 

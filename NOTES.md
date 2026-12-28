@@ -50,3 +50,48 @@ at `0x181f00000`; pinned b936519 packaging emits header v1 with an appended
 DTB. Acceptance by this ABL is unverified. `dts/m11q.dts` also has a static
 `/chosen` initrd range as mitigation for UniXNURamDiskDxe, but a restore path
 for `boot` must exist before the first flash attempt.
+
+## Integrated Linux package build (2026-12-28)
+
+A local WSL2 Ubuntu integrated release build using pinned UniXNU b936519, the
+Linux toolchain at `/opt/unixnu-linux` and a local nonzero test seed completed
+through the verify step with `scripts/package.sh --os ios-16.7.16-20H392
+--uefi ../uefi-m11q --target RELEASE --no-deps`. This is a host build, not a
+hardware boot; the physical microSD was not touched.
+
+- `Mu-m11q.img` (copied from `boot/boot.img`): 63,406,080 bytes, sha256
+  `9a9e42ce817885789f353d41c21f5856539e63ff4c77a1bdd3811eb83cada814`.
+- `SILICIUM_UEFI.fd`: 3,145,728 bytes, sha256
+  `a129a41762694cb53ec4ccd1568f38b6a4284eb513a51f881118065066daea41`.
+- Boot header v1, 2048-byte pages, kernel load address `0x80008000`, ramdisk
+  load address `0x80800000` (60 MiB, ending at `0x84400000`), tags
+  `0x84800000`, and no second or recovery-DTBO payload. The 488,428-byte
+  kernel field is a gzip stream of the 192-byte `BootShim.bin` plus the FD,
+  with the 4,727-byte `m11q.dtb` (sha256
+  `575e9f7bf3387ade66dace71fa7d9c7b5bb7c9a0f919a7489bc22f2c182212fb`)
+  appended after the gzip stream.
+- The ramdisk field equals `payload.img` (60 MiB, sha256
+  `0060763ec0c33ade5270a5d7811e9bea7154d1cd7f8f2f854b828b258f36e53c`),
+  FAT32 label `M11QESP`, containing `EFI/UniXNU/unixnu.toml` with args
+  `-v smp=1 serial=3 debug=0x14e`, the entry-probe-patched `kernel.macho`
+  (55,648,256 bytes) and `kernel.macho.adt` (14,072 bytes). The ramdisk ends
+  at `0x84400000` and the tags/DTB window ends below the XPU/TZ hole at
+  `0x84a00000`.
+- The kernel before payload entry-probe patching is 55,648,256 bytes, sha256
+  `0201346b6a952878acfbc666fb0b0be6e481773c5d4fed57a9e89ec064d9a015`.
+  The prelink candidate keeps executable bytes unchanged and remains
+  runtime-unqualified.
+- The build needs the device XNU patches in this repository
+  (`linux-clang-kalloc-pointee-type.patch`, `uio-stackbuf-alignment.patch`,
+  `apfs-vfs-getvfs-with-vfsops.patch`), the XnuPrelink sparse-index patch and
+  the device-owned `scripts/emit-prelink-m11q.py`. The prelink adapter checks
+  the iOS 16.7.16 Libm literal pool at `0xFFFFFFF005B8C054` (`0x4CC` bytes,
+  sha256 `73df5b757c53532583e3686b7d93df11ec1f5dd8c201d05502654a7812cc385f`)
+  and its surrounding `ret`/prologue pair before running the kit tool.
+- All five `[firmware] patches` in `board.toml` applied to the shared
+  `mu_basecore` feed. The `uefi-m11q` MuPatch blobs must stay CRLF bytes
+  (`*.patch -text`) because the feed stores CRLF sources.
+- Local artifacts belong to the local test seed; CI artifacts will differ
+  when `UNIXNU_UNIQUE_CHIP_ID` resolves to the repository secret. Host
+  verification does not establish ABL acceptance, runtime behavior or a
+  hardware boot.
