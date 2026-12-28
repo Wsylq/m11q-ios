@@ -1,0 +1,90 @@
+diff --git a/iokit/Kernel/IODMAController.cpp b/iokit/Kernel/IODMAController.cpp
+index 50ee85a..53815a2 100644
+--- a/iokit/Kernel/IODMAController.cpp
++++ b/iokit/Kernel/IODMAController.cpp
+@@ -100,6 +100,9 @@ IODMAController::registerDMAController(IOOptionBits options)
+ 	OSData *phandleData;
+ 
+ 	OSSharedPtr<OSObject> prop = _provider->copyProperty("AAPL,phandle");
++	if (!prop) {
++		prop = _provider->copyProperty("phandle");
++	}
+ 	phandleData = OSDynamicCast(OSData, prop.get());
+ 
+ 	_dmaControllerName = createControllerName(*(UInt32 *)phandleData->getBytesNoCopy());
+diff --git a/iokit/Kernel/IODeviceTreeSupport.cpp b/iokit/Kernel/IODeviceTreeSupport.cpp
+index b69f9d5..63ce1d9 100644
+--- a/iokit/Kernel/IODeviceTreeSupport.cpp
++++ b/iokit/Kernel/IODeviceTreeSupport.cpp
+@@ -478,7 +478,8 @@ AddPHandle( IORegistryEntry * regEntry )
+ 	OSData *    data;
+ 
+ 	if (regEntry->getProperty( gIODTInterruptCellKey)
+-	    && (data = OSDynamicCast( OSData, regEntry->getProperty( gIODTPHandleKey )))) {
++	    && ((data = OSDynamicCast( OSData, regEntry->getProperty( gIODTPHandleKey )))
++	    || (data = OSDynamicCast( OSData, regEntry->getProperty( "phandle" ))))) {
+ 		// a possible interrupt-parent
+ 		gIODTPHandles->setObject( data );
+ 		gIODTPHandleMap->setObject( regEntry );
+@@ -524,6 +525,27 @@ GetUInt32( IORegistryEntry * regEntry, const OSSymbol * name,
+ 	return result;
+ }
+ 
++static bool
++GetUInt32String( IORegistryEntry * regEntry, const char * name,
++    UInt32 * value )
++{
++	OSObject * obj;
++	OSData   * data;
++	bool       result;
++
++	if (!(obj = regEntry->copyProperty(name))) {
++		return false;
++	}
++
++	result = ((data = OSDynamicCast(OSData, obj)) && (sizeof(UInt32) == data->getLength()));
++	if (result) {
++		*value = *((UInt32 *) data->getBytesNoCopy());
++	}
++
++	obj->release();
++	return result;
++}
++
+ static IORegistryEntry *
+ IODTFindInterruptParent( IORegistryEntry * regEntry, IOItemCount index )
+ {
+@@ -557,6 +579,9 @@ IODTInterruptControllerName( IORegistryEntry * regEntry )
+ 	char                buf[48];
+ 
+ 	ok = GetUInt32( regEntry, gIODTPHandleKey, &phandle);
++	if (!ok) {
++		ok = GetUInt32String( regEntry, "phandle", &phandle );
++	}
+ 	assert( ok );
+ 
+ 	if (ok) {
+@@ -599,6 +624,9 @@ IODTMapOneInterrupt( IORegistryEntry * regEntry, UInt32 * intSpec, UInt32 index,
+ 	bool                        cmp, ok = false;
+ 
+ 	parent = IODTFindInterruptParent( regEntry, index );
++	if (!parent) {
++		return 0;
++	}
+ 	IODTGetICellCounts( parent, &icells, &acells );
+ 	addrCmp = NULL;
+ 	if (acells) {
+diff --git a/iokit/Kernel/IOMapper.cpp b/iokit/Kernel/IOMapper.cpp
+index 39ab332..82adb36 100644
+--- a/iokit/Kernel/IOMapper.cpp
++++ b/iokit/Kernel/IOMapper.cpp
+@@ -125,6 +125,9 @@ IOMapper::start(IOService *provider)
+ 		obj = provider->copyProperty("iommu-id");
+ 		if (!obj) {
+ 			obj = provider->copyProperty("AAPL,phandle");
++			if (!obj) {
++				obj = provider->copyProperty("phandle");
++			}
+ 		}
+ 		if (obj) {
+ 			setProperty(gIOMapperIDKey, obj.get());

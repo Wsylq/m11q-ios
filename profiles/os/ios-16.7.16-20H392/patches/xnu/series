@@ -57,6 +57,7 @@ arch:../../../patches/xnu/offline-pgz-alignment-probe.patch
 # omitted for 8796: published-freezer-condition.patch
 arch:../../../patches/xnu/source-corecrypto14-bootstrap.patch
 device:patches/xnu/source-machine-layer.patch
+device:patches/xnu/standard-phandle.patch
 arch:../../../patches/xnu/source-pthread-bootstrap.patch
 arch:../../../patches/xnu/zzw-native-adreno-sandbox-grant.patch
 arch:../../../patches/xnu/zzwb-native-sandbox-grant-set-properties.patch
