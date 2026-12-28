@@ -87,7 +87,8 @@ index 6ae9b6b..8bda864 100644
  	uio_t auio = NULL;
 -	uio_stackbuf_t uio_buf[UIO_SIZEOF(4)];
 +	UIO_STACKBUF(uio_buf, 4);
- 	char *uio_bufp = &uio_buf[0];
+-	char *uio_bufp = &uio_buf[0];
++	void *uio_bufp = &uio_buf[0];
  	int uio_buflen = UIO_SIZEOF(4);
  
 @@ -917,7 +917,7 @@ nfsrv_read(

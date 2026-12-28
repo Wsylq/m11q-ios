@@ -3,6 +3,9 @@
 # see NOTES.md.
 device:patches/xnu/new-clang-drop-removed-auto-var-init-flag.patch
 device:patches/xnu/uio-stackbuf-alignment.patch
+device:patches/xnu/linux-clang-kalloc-pointee-type.patch
+component:XnuPrelink/patches/xnu-10063.141.1-sparse-index.patch
+device:patches/xnu/apfs-vfs-getvfs-with-vfsops.patch
 device:patches/xnu/iig-kernel-content.patch
 device:patches/xnu/arm64-nonapple-kpc-stub.patch
 device:patches/xnu/arm64-nonapple-pmap-stub.patch

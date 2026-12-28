@@ -26,6 +26,8 @@ volatile uint64_t armcpu_timer_interrupts = 0;
 volatile uint64_t armcpu_ipi_interrupts = 0;
 volatile uint64_t armcpu_ipi_sent = 0;       // SGIs the kernel asked ArmCpu::signalCPU to send
 volatile uint64_t armcpu_ipi_selftest_sent = 0;
+volatile uint64_t armcpu_spi_unhandled = 0;
+volatile uint32_t armcpu_spi_unhandled_id = 0;
 // Boot core's own GIC registers read back once after enabling (own frame, the same one just written): 0 IGROUPR0, 1 ISENABLER0, 2 GICD_CTLR,
 // 3 GICD_TYPER, 4 IGRPMODR0, 5 ICC_PMR_EL1, 6 ICC_IGRPEN1_EL1, 7 ICC_SRE_EL1.
 volatile uint32_t armcpu_gic_boot[8];
@@ -138,28 +140,6 @@ static cluster_type_t clusterType (uint32_t physical)
   return ml_get_boot_cluster_type ();
 }
 
-static uint64_t counter (void)
-{
-  uint64_t value;
-  __asm__ volatile ("isb; mrs %0, cntvct_el0" : "=r" (value));
-  return value;
-}
-
-// Polls until the bits clear. The limit counts polls as well as time: the counter runs on while the host has this vCPU's thread
-// descheduled, so a time limit alone (it was 100 ms) can fail a wake that had no chance to complete.
-static bool waitClear (uintptr_t base, unsigned offset, uint32_t mask)
-{
-  uint64_t frequency;
-  __asm__ volatile ("mrs %0, cntfrq_el0" : "=r" (frequency));
-  uint64_t started = counter ();
-  for (unsigned polls = 0; (read32 (base, offset) & mask) != 0; ++polls) {
-    if (polls > 100000 && counter () - started > frequency) {
-      return false;
-    }
-  }
-  return true;
-}
-
 // Parks a core that cannot join for good, in WFI with its virtual timer and Group 1 interrupts off, so that it waits blocked:
 // Gunyah traps WFI and blocks the vCPU but runs WFE in the guest, and a vCPU left in WFE kept its physical core until the host's
 // watchdog rebooted the phone.
@@ -184,7 +164,6 @@ static bool gIsGicV2 = false;
 static uint64_t gFramesSize = 0;
 static IOCPUInterruptController *gController = nullptr;
 static volatile uint32_t gGicShared = 0;
-static uint64_t gRedistStride = 0; // DT redistributor-stride; 0 = infer from GICR_TYPER.VLPIS
 volatile uint32_t armcpu_gic_stride = 0, armcpu_gic_typer_probe[2];
 static bool gSmpWanted = false;
 // Secondary nubs never wait for the boot CPU (IOSleep needs the timer that only the boot nub enables): they queue here and
@@ -192,6 +171,7 @@ static bool gSmpWanted = false;
 static class ArmCpu *volatile gPending[ARMCPU_SMP_SLOTS];
 static volatile uint32_t gBootRegistered = 0;
 static bool gRemoteGic = false; // sheng-smp-gic=1: the boot CPU prepares a new core's redistributor before CPU_ON
+static uint64_t gBootAffinity = 0;
 
 // Shared peripheral interrupts (GICv3 SPIs, INTID 32..1019). A driver attaches a handler for one INTID; the line is set to
 // Group 1 non-secure, priority 0xa0, the given trigger and routed to the boot CPU (GICD_IROUTER, affinity routing is on),
