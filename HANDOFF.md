@@ -44,32 +44,44 @@
   `OSKext::loadKextWithIdentifier(const char*,...)` call at `0x79b9084`
   (security-extension kext load), not before it. iOS UI has not appeared
   yet.
-- Next DEBUG image (to be built): fixed-alias markers inside the
-  `loadKextWithIdentifier` chain (`reach` at `0x79b9084`, loop checks
-  `safeMetaCast#3/#2`, `OSKextLog#2`, `loadKernelComponentKexts` call,
-  `recordIdentifierRequest`, `safeMetaCast#1`, failure log, both unlock
-  sites).
+- `debug-boot-loop2-markers.img` (sha256
+  `4ac307516c1b06de39105c8763e3db908d6f75348e17aae28ab0611265f546bb`)
+  showed bands 5-9 yellow, band 10 dark, bands 11-12 yellow, band 13 dark,
+  band 14 yellow, band 15 dark: the security-extension `LOID(const char*)`
+  call returned and the loop advanced; interior 7-arg LOID markers were
+  polluted by earlier `readStartupExtensions` loads (Libm/corecrypto).
+- `debug-boot-loop3-markers.img` (sha256
+  `6d6106f34bc38d3ce35e8bbe6189e713fec8cf2f0e6b862124b62356202fc71b`,
+  flashed 2026-12-29, readback matched) added `reach` markers on the
+  synchronous-exception (`_fleh_synchronous`/`_sleh_synchronous`) and IRQ
+  (`_fleh_irq`/`_sleh_irq`) entry paths. Result: bands 5-6 yellow, bands
+  7-15 dark. The boot reached `_InitIOKit` setup and then took a synchronous
+  exception; no IRQ handler entry occurred and nothing after the
+  security-extension LOID return was reached. The stop is an intermittent
+  synchronous fault, not an assert.
+- Next DEBUG image: the 24 bpp text console (`video-console-24bpp.patch`
+  added to the OS profile series, DarwinBoot `Video[1]=0` to select
+  `kPETextMode`, `serial=3` removed from `kernel_args`). The patch adds
+  `vc_paint_char_24` plus 24 bpp clear/scroll/reverse/cursor paths; the
+  console is acquired in `vcattach()` inside `PE_init_iokit`, before
+  `mac_policy_initmach`, and replays the early msgbuf. This should expose
+  the kernel abort/panic text for the synchronous exception on screen.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
    the CRLF `Mu_Basecore` feed.
-2. Bisect the `loadKextWithIdentifier(const char*,...)` call at `0x79b9084`
-   inside `loadSecurityExtensions` (band 5 setup, band 6 reach the call
-   before callee, bands 7-15 inside the loop and the 7-arg
-   `loadKextWithIdentifier`). Every marker repaints unless its call never
-   returns; the first dark band identifies the failing step. Note: kpi
-   pseudoextension loads during `readStartupExtensions` may have already
-   painted interior markers (pollution), so the `loadKernelComponentKexts`
-   call marker is included to detect that.
-3. Continue marker-guided bring-up through the rest of
-   `_kernel_bootstrap_thread` (after `serial_keyboard_init`: `vm_page_init_local_q`,
-   `thread_bind`, `vm_free_delayed_pages`, `vm_pageout`), then toward
-   `launchd`/userspace.
-4. Make the kernel console render on the 24 bpp framebuffer (add 24 bpp
-   support or switch the boot video mode to 32 bpp) so kprintf/panic text and
-   later XNU logs are visible without band probes.
+2. Flash the 24 bpp text-console DEBUG image when in TWRP and photograph the
+   screen: the kernel should replay the early `-v` boot messages and print the
+   synchronous-exception abort/panic text (with `debug=0x14e` the panic path
+   halts instead of rebooting).
+3. Use the console text to fix the synchronous fault, then continue marker
+   or console-guided bring-up through the rest of `_kernel_bootstrap_thread`
+   (after `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,
+   `vm_free_delayed_pages`, `vm_pageout`), then toward `launchd`/userspace.
+4. Once the text console is verified on hardware, keep it for later bring-up
+   instead of band probes.
 5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
@@ -93,6 +105,5 @@
 - `HAS_PSCI_MEMPROTECT_FAILING_ERRATA`, `PcdClusterCount` and exact
   `TzAppsRegnAddr/Size` values are unverified for this SDM450.
 - SimpleFbDxe stride assumption (width x 4 = 2880) versus live fb0 stride 2944.
-- Which `OSKext::loadKextWithIdentifier` step stalls inside the
-  security-extension load (next marker image pending).
-- How to make video console output visible at 24 bpp.
+- What synchronous exception is taken after `_InitIOKit` setup (needs the
+  24 bpp console / panic text).

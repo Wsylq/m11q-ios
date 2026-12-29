@@ -75,7 +75,7 @@ loader = "firmware"
 title = "UniXNU"
 dram_size = "0xF0000000"
 panic_screen = false
-kernel_args = ["-v", "smp=1", "serial=3", "debug=0x14e"]
+kernel_args = ["-v", "smp=1", "debug=0x14e"]
 # Reboot 6 s after the MMU is on so the next flash distinguishes an MMU fault
 # from a later silent stall before the video console exists.
 entry_probe_reset_delay = 6

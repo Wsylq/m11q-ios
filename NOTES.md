@@ -175,5 +175,27 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   during the security-extension loads (AppleMobileFileIntegrity, CoreTrust,
   AppleImage4, Sandbox have `AppleSecurityExtension=true` in the
   kernelcache prelink info).
+- `debug-boot-loop2-markers.img` (sha256
+  `4ac307516c1b06de39105c8763e3db908d6f75348e17aae28ab0611265f546bb`)
+  showed bands 5-9 yellow, band 10 dark, bands 11-12 yellow, band 13 dark,
+  band 14 yellow, band 15 dark: the security-extension LOID call returned
+  and the loop advanced. The interior 7-arg LOID markers (bands 11-15) were
+  polluted by earlier `readStartupExtensions` loads of `Libm` and
+  `corecrypto`.
+- `debug-boot-loop3-markers.img` (sha256
+  `6d6106f34bc38d3ce35e8bbe6189e713fec8cf2f0e6b862124b62356202fc71b`)
+  added `reach` markers on the synchronous-exception and IRQ entry paths.
+  Photo shows bands 5-6 yellow, bands 7-15 dark: execution reached
+  `_InitIOKit` setup and then took a synchronous exception
+  (`_fleh_synchronous`/`_sleh_synchronous`), with no IRQ entry and nothing
+  after the LOID return. The run-dependent stop is an intermittent
+  synchronous fault.
+- The 24 bpp text console is enabled for the next DEBUG image:
+  `patches/xnu/video-console-24bpp.patch` is in the OS profile series and
+  adds `vc_paint_char_24` plus 24 bpp clear/scroll/reverse/cursor paths;
+  DarwinBoot `BootVideo.h` sets `Video[1]=0` so `PE_create_console` selects
+  `kPETextMode`; `serial=3` is removed from `kernel_args`. The console is
+  acquired in `vcattach()` inside `PE_init_iokit` before
+  `mac_policy_initmach` and replays the early msgbuf.
 - iOS UI has not appeared; no boot claim is made beyond the observed band
   photos.

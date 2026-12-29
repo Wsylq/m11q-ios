@@ -251,16 +251,17 @@ procedure = [
   "Check the first boot for a visible UniXNU framebuffer and compare its geometry/stride with the live panel.",
 ]
 findings = [
-  "The live fb0 reports 720x1560, 32 bpp, stride 2944 (not width x 4 = 2880); SimpleFbDxe currently assumes width x 4, so a 64-byte-per-line skew or footer mismatch is likely until corrected.",
+  "The live Android fb0 reports 720x1560, 32 bpp, stride 2944 (not width x 4 = 2880); the ABL/UEFI GOP framebuffer used by DarwinBoot is 720x1560 with a 24 bpp RGB888 bitmask and 2160-byte rows.",
   "The live splash buffer is 0x90001000..0x913fffff, below DXE heap at 0x96000000.",
+  "The XNU video console supports 8/16/30/32 bpp only; patches/xnu/video-console-24bpp.patch adds the 24 bpp paint/clear/scroll/reverse paths and DarwinBoot BootVideo.h sets Video[1]=0 to select kPETextMode.",
 ]
 completion = [
   "SimpleFbDxe displays a stable GOP framebuffer on the panel, with the stride mismatch resolved.",
   "A later milestone drives MDP/DSI without relying on ABL.",
 ]
 limits = [
-  "No display output has been observed from m11q UEFI.",
-  "Panel init sequence, MDP and DSI are unimplemented.",
+  "No macOS/iOS UI output has been observed; MDP and DSI are unimplemented.",
+  "The 24 bpp XNU text console is built into the next DEBUG image but has not been confirmed on hardware yet.",
 ]
 next_action = [
   "Use the firmware framebuffer as the first display milestone, then check stride and physical address from live logs.",

@@ -42,7 +42,8 @@ DarwinBootVideoFromGop (CONST EFI_GRAPHICS_OUTPUT_PROTOCOL *Gop, UINT64 Video[6]
       (Gop->Mode->FrameBufferSize < Bytes) ||
       (Gop->Mode->FrameBufferBase > MAX_UINT64 - Gop->Mode->FrameBufferSize)) { return EFI_COMPROMISED_DATA; }
   Video[0] = Gop->Mode->FrameBufferBase;
-  Video[1] = 1;
+  /* v_display=0 selects the XNU text video console; the hand-off band still uses Video[0]. */
+  Video[1] = 0;
   Video[2] = RowBytes;
   Video[3] = Info->HorizontalResolution;
   Video[4] = Info->VerticalResolution;
