@@ -3,32 +3,61 @@
 ## State
 
 - Hardware audit complete and read-only: live FDT, `/proc/iomem`, GPT, boot
-  images and device properties were captured in the porting workspace.
-- Physical microSD backup exists in the workspace; the card itself was never
-  modified.
+  images and device properties were captured in the porting workspace. The
+  physical microSD was never modified.
 - A local WSL2 integrated Linux release build on 2026-12-28 (pinned UniXNU
   b936519, device commit `f4f2915`, local test seed) passed and produced
   `Mu-m11q.img` (63,406,080 bytes, sha256 `9a9e42ce...`) plus
   `package.manifest.json` and `SILICIUM_UEFI.fd` (sha256 `a129a417...`).
-- The local image geometry and payload were parsed and verified. GitHub
-  package run `52234095389` on commit `6a6ee57` also succeeded on the arm64
+- GitHub package run `52234095389` on commit `6a6ee57` succeeded on the arm64
   `macos-26` runner: `Mu-m11q.img` is 63,518,720 bytes, sha256
-  `fc74a015...`, with the same geometry and DTB. CI hashes and payload details
-  are in `NOTES.md` and `porting.toml`. No image has been booted on the phone.
+  `fc74a015...`. CI hashes and payload details are in `NOTES.md` and
+  `porting.toml`.
+- Hardware bring-up on the SM-M115F (2026-12-28..29): DEBUG boot images were
+  flashed only to the internal `boot` partition (`mmcblk0p62`) through TWRP,
+  after the verified backup (`backups/boot-backup-43a55a34.img` in the local
+  workspace). Readback sha256 was verified after each flash; the physical
+  microSD (`mmcblk1*`) was never touched.
+- Observed on the phone: Samsung ABL accepts the header v1 image and boots
+  UniXNU; the payload loads XNU, which runs through MMU setup, platform
+  expert, `PE_init_iokit`/`InitIOKit` plus startup kext loading
+  (`readStartupExtensions`, `OSKext::load`), and `mac_policy_initmach`. No
+  kernel text ever appears because `osfmk/console/video_console.c` supports
+  only 8/16/30/32 bpp while the m11q framebuffer is 24 bpp (the earlier
+  "24bpp console" device changes do not cover that switch). Progress is
+  observed through painted framebuffer band markers from a local debug patch
+  to UniXNU `scripts/patch-xnu-entry-probe.py` (not part of this repository).
+- The marker probe originally placed its alias window at
+  `align2MB(_static_memory_end)+64MB`, inside early `kernel_map` VA space;
+  kext-loading allocations replaced those mappings, so some paints were lost
+  and produced an apparent stall between `mac_policy_initmach` and
+  `vnguard_policy_init`. The probe now uses a fixed high kernel VA
+  (`0xfffffffb00000000`) that early allocations cannot reach.
+- Latest DEBUG image: `debug-boot-ladder-markers.img`, sha256
+  `4930cc3b2a870f71687ba05aa097e588b66464b8e3de0cbf04e5915c80165509`,
+  flashed 2026-12-29 and awaiting the on-screen photo. It marks the post-mac
+  ladder: `loadKextWithIdentifier` return, `vnguard_policy_init`,
+  `dtrace_early_init`, `trust_cache_runtime_init`, `load_static_trust_cache`,
+  `OSKextRemoveKextBootstrap`, `machine_lockdown`, `PE_lockdown_iokit`,
+  `bsd_init`, `serial_keyboard_init`. iOS UI has not appeared yet.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
-   the CRLF `Mu_Basecore` feed; push later `m11q-ios` changes before expecting
-   a fresh package run.
-2. `package.yml` succeeded for commit `6a6ee57` (run `52234095389`). Each later
-   push triggers it again; let it finish on the arm64 `macos-26` runner and
-   compare the artifact against run `52234095389` and the local values. The
-   repository secret `UNIXNU_UNIQUE_CHIP_ID` supplies the CI seed; CI artifacts
-   differ from the local test-seed artifacts.
-3. If CI fails, inspect compiler, payload-size and DT logs in the run.
-4. Inspect `Mu-m11q.img` geometry before any hardware step:
+   the CRLF `Mu_Basecore` feed.
+2. Read the `debug-boot-ladder-markers.img` photo to locate where XNU stops
+   after `mac_policy_initmach` (band 5 setup, band 6 kext-load return,
+   bands 7-15 post-mac ladder). Every marker repaints unless its call never
+   returns; the first dark band identifies the failing call.
+3. Continue marker-guided bring-up through the rest of
+   `_kernel_bootstrap_thread` (after `serial_keyboard_init`: `vm_page_init_local_q`,
+   `thread_bind`, `vm_free_delayed_pages`, `vm_pageout`), then toward
+   `launchd`/userspace.
+4. Make the kernel console render on the 24 bpp framebuffer (add 24 bpp
+   support or switch the boot video mode to 32 bpp) so kprintf/panic text and
+   later XNU logs are visible without band probes.
+5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
    - kernel field is gzip(BootShim + FD) followed by the 4,727-byte DTB;
@@ -41,10 +70,9 @@
 - Confirm the exact restore path for `boot` (`mmcblk0p62`, 64 MiB) and a
   matching stock Samsung Odin/TWRP package.
 - Never touch the microSD (`mmcblk1*`) and never touch EFS.
-- Prefer diagnosing with serial UART at `0x78af000`, IRQ 107, before flashing.
-- Samsung ABL has no `fastboot boot`; stock boot image is header v2 with DTB
-  at `0x181f00000`, while this port plans header v1 plus appended DTB. Treat
-  ABL acceptance as an open risk until proven.
+- Samsung ABL has no `fastboot boot`; flashing goes through TWRP
+  `dd` to the internal `boot` partition only, with a verified backup and a
+  readback hash check.
 
 ## Open questions
 
@@ -52,6 +80,5 @@
 - `HAS_PSCI_MEMPROTECT_FAILING_ERRATA`, `PcdClusterCount` and exact
   `TzAppsRegnAddr/Size` values are unverified for this SDM450.
 - SimpleFbDxe stride assumption (width x 4 = 2880) versus live fb0 stride 2944.
-- Payload content fits the 57 MiB usable cap (CI kernel 56,565,760 bytes plus
-  14,072-byte ADT and config fit the 60 MiB container). Host and CI build
-  success does not verify ABL acceptance.
+- Where XNU stops after `mac_policy_initmach` (ladder image pending).
+- How to make video console output visible at 24 bpp.

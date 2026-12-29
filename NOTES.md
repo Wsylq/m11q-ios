@@ -135,3 +135,40 @@ Parsing the CI image confirmed the same layout as the local build:
 The CI and local artifacts differ in hashes and kernel size because the build
 environment and `UNIXNU_UNIQUE_CHIP_ID` seed differ; neither has been booted
 on hardware.
+
+## Hardware bring-up observations (2026-12-28..29)
+
+All tests flashed only the internal `boot` partition (`mmcblk0p62`) from
+TWRP after taking the verified backup; TWRP readback sha256 matched the pushed
+file for every image. The physical microSD was never written. Progress is read
+from painted framebuffer bands (720x1560, 24 bpp): the kernel video console
+(`osfmk/console/video_console.c`, `vc_paint_char`) handles 8/16/30/32 bpp only,
+so no kernel text can appear at 24 bpp. Bands are painted by a local debug
+patch to UniXNU `scripts/patch-xnu-entry-probe.py` (not in this repository);
+band N (starting at band 5) is an alias-window region of the framebuffer.
+
+- Stage probes confirmed UEFI handoff, early XNU entry, MMU init, platform
+  expert and console setup, then `PE_init_iokit` -> `InitIOKit` ->
+  `readStartupExtensions()` (which loads the startup/prelinked kexts on the
+  kernel bootstrap thread before `mac_policy_initmach`) -> `OSKext::load` and
+  `mac_policy_initmach` returning.
+- Intermittent-looking stalls between `mac_policy_initmach` and
+  `vnguard_policy_init` were traced to the marker probe's alias window:
+  `align2MB(_static_memory_end)+64MB` lies in early `kernel_map` VA space,
+  which the kext-loading allocations overwrite. Paints after those
+  allocations (e.g. the post-`loadKextWithIdentifier` return band) were lost
+  even though the call returned. The probe now uses a fixed high kernel VA
+  (`0xfffffffb00000000`; L1 index 0xEC under the BCM2837 subpage-L1 38-bit VA
+  layout, within `init_ptpages` coverage and far above kernel_map).
+- Latest DEBUG image (flashed 2026-12-29, awaiting photo):
+  `debug-boot-ladder-markers.img`, sha256
+  `4930cc3b2a870f71687ba05aa097e588b66464b8e3de0cbf04e5915c80165509`
+  (boot.img). Markers: band 5 setup `_InitIOKit`; band 6 post
+  `loadSecurityExtensions`/`loadKextWithIdentifier`; band 7 post
+  `_vnguard_policy_init`; band 8 post `_dtrace_early_init`; band 9 post
+  `_trust_cache_runtime_init`; band 10 post `_load_static_trust_cache`;
+  band 11 post `_OSKextRemoveKextBootstrap`; band 12 post `_machine_lockdown`;
+  band 13 post `_PE_lockdown_iokit`; band 14 post `_bsd_init`; band 15 post
+  `_serial_keyboard_init`.
+- iOS UI has not appeared; no boot claim is made beyond the observed band
+  photos.
