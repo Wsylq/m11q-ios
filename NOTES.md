@@ -160,15 +160,20 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   even though the call returned. The probe now uses a fixed high kernel VA
   (`0xfffffffb00000000`; L1 index 0xEC under the BCM2837 subpage-L1 38-bit VA
   layout, within `init_ptpages` coverage and far above kernel_map).
-- Latest DEBUG image (flashed 2026-12-29, awaiting photo):
-  `debug-boot-ladder-markers.img`, sha256
-  `4930cc3b2a870f71687ba05aa097e588b66464b8e3de0cbf04e5915c80165509`
-  (boot.img). Markers: band 5 setup `_InitIOKit`; band 6 post
-  `loadSecurityExtensions`/`loadKextWithIdentifier`; band 7 post
-  `_vnguard_policy_init`; band 8 post `_dtrace_early_init`; band 9 post
-  `_trust_cache_runtime_init`; band 10 post `_load_static_trust_cache`;
-  band 11 post `_OSKextRemoveKextBootstrap`; band 12 post `_machine_lockdown`;
-  band 13 post `_PE_lockdown_iokit`; band 14 post `_bsd_init`; band 15 post
-  `_serial_keyboard_init`.
+- `debug-boot-ladder-markers.img` (sha256
+  `4930cc3b2a870f71687ba05aa097e588b66464b8e3de0cbf04e5915c80165509`)
+  showed only band 5 yellow: the `loadKextWithIdentifier(const char*,...)`
+  call at `0x79b9084` inside `loadSecurityExtensions` did not return.
+- `debug-boot-bisect-markers.img` (sha256
+  `640143653225cecca6eaa76fa11185c0c2b805bb566aff386aacbf4ed4bdcf79`,
+  flashed 2026-12-29, readback matched) showed yellow bands 5-8 (setup,
+  `PE_init_iokit`, `initialize_screen`, `vm_commpage_text_init` returned),
+  dark band 9 (`mac_policy_initmach` did not return), yellow bands 10-13
+  (`loadSecurityExtensions` prologue, `copyKexts`, `withCollection`, first
+  `safeMetaCast`), dark bands 14-15. The stall is inside the
+  `OSKext::loadKextWithIdentifier(const char*,...)` call at `0x79b9084`
+  during the security-extension loads (AppleMobileFileIntegrity, CoreTrust,
+  AppleImage4, Sandbox have `AppleSecurityExtension=true` in the
+  kernelcache prelink info).
 - iOS UI has not appeared; no boot claim is made beyond the observed band
   photos.

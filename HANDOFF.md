@@ -33,23 +33,36 @@
   and produced an apparent stall between `mac_policy_initmach` and
   `vnguard_policy_init`. The probe now uses a fixed high kernel VA
   (`0xfffffffb00000000`) that early allocations cannot reach.
-- Latest DEBUG image: `debug-boot-ladder-markers.img`, sha256
-  `4930cc3b2a870f71687ba05aa097e588b66464b8e3de0cbf04e5915c80165509`,
-  flashed 2026-12-29 and awaiting the on-screen photo. It marks the post-mac
-  ladder: `loadKextWithIdentifier` return, `vnguard_policy_init`,
-  `dtrace_early_init`, `trust_cache_runtime_init`, `load_static_trust_cache`,
-  `OSKextRemoveKextBootstrap`, `machine_lockdown`, `PE_lockdown_iokit`,
-  `bsd_init`, `serial_keyboard_init`. iOS UI has not appeared yet.
+- `debug-boot-bisect-markers.img` (sha256
+  `640143653225cecca6eaa76fa11185c0c2b805bb566aff386aacbf4ed4bdcf79`,
+  flashed 2026-12-29, readback matched) showed on the phone: yellow bands
+  5-8 (setup, `PE_init_iokit`, `initialize_screen`,
+  `vm_commpage_text_init` returned), dark band 9
+  (`mac_policy_initmach` did not return), yellow bands 10-13
+  (`loadSecurityExtensions` prologue, `copyKexts`, `withCollection`, first
+  `safeMetaCast`), dark bands 14-15. The stall is inside the
+  `OSKext::loadKextWithIdentifier(const char*,...)` call at `0x79b9084`
+  (security-extension kext load), not before it. iOS UI has not appeared
+  yet.
+- Next DEBUG image (to be built): fixed-alias markers inside the
+  `loadKextWithIdentifier` chain (`reach` at `0x79b9084`, loop checks
+  `safeMetaCast#3/#2`, `OSKextLog#2`, `loadKernelComponentKexts` call,
+  `recordIdentifierRequest`, `safeMetaCast#1`, failure log, both unlock
+  sites).
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
    the CRLF `Mu_Basecore` feed.
-2. Read the `debug-boot-ladder-markers.img` photo to locate where XNU stops
-   after `mac_policy_initmach` (band 5 setup, band 6 kext-load return,
-   bands 7-15 post-mac ladder). Every marker repaints unless its call never
-   returns; the first dark band identifies the failing call.
+2. Bisect the `loadKextWithIdentifier(const char*,...)` call at `0x79b9084`
+   inside `loadSecurityExtensions` (band 5 setup, band 6 reach the call
+   before callee, bands 7-15 inside the loop and the 7-arg
+   `loadKextWithIdentifier`). Every marker repaints unless its call never
+   returns; the first dark band identifies the failing step. Note: kpi
+   pseudoextension loads during `readStartupExtensions` may have already
+   painted interior markers (pollution), so the `loadKernelComponentKexts`
+   call marker is included to detect that.
 3. Continue marker-guided bring-up through the rest of
    `_kernel_bootstrap_thread` (after `serial_keyboard_init`: `vm_page_init_local_q`,
    `thread_bind`, `vm_free_delayed_pages`, `vm_pageout`), then toward
@@ -80,5 +93,6 @@
 - `HAS_PSCI_MEMPROTECT_FAILING_ERRATA`, `PcdClusterCount` and exact
   `TzAppsRegnAddr/Size` values are unverified for this SDM450.
 - SimpleFbDxe stride assumption (width x 4 = 2880) versus live fb0 stride 2944.
-- Where XNU stops after `mac_policy_initmach` (ladder image pending).
+- Which `OSKext::loadKextWithIdentifier` step stalls inside the
+  security-extension load (next marker image pending).
 - How to make video console output visible at 24 bpp.
