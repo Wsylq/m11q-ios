@@ -197,5 +197,22 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   `kPETextMode`; `serial=3` is removed from `kernel_args`. The console is
   acquired in `vcattach()` inside `PE_init_iokit` before
   `mac_policy_initmach` and replays the early msgbuf.
+- The 24 bpp console was confirmed on hardware
+  (`debug-boot-console.img`, sha256
+  `532195fc8b64fd4ffe942d19a2abd91dde4befb6974c9c0bcfafe2da60a56359`,
+  flashed 2026-12-30): the phone shows an XNU paniclog rendered as text,
+  ending in `Please go to https://panic.apple.com to report this panic`
+  after `Panicked task`, `Panicked thread` and register/backtrace lines. The
+  top of the dump (`panic(...)` header and the faulting registers) scrolled
+  off the 97-row screen.
+- `patches/xnu/panic-string-repeat.patch` is added after
+  `video-console-24bpp.patch` in the OS series. It repeats the panic string
+  (`panic(cpu ... caller ...)` plus `debugger_panic_str`) after the paniclog
+  footer, so the abort reason and the register dump produced by
+  `panic_with_thread_kernel_state` remain visible at the bottom of the
+  screen. `debug-boot-panic-repeat.img` (sha256
+  `2b8e254f713e142b37fffaa6a42455332816d91abeb7b2778cc8cfc58601df7a`,
+  payload sha `12aed2f3c7f69316c94474339c33575a9530ba56f046ab2e2dda63b3f4b68942`)
+  is built and awaits a TWRP flash.
 - iOS UI has not appeared; no boot claim is made beyond the observed band
-  photos.
+  photos and console photo.

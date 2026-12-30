@@ -59,29 +59,37 @@
   exception; no IRQ handler entry occurred and nothing after the
   security-extension LOID return was reached. The stop is an intermittent
   synchronous fault, not an assert.
-- Next DEBUG image: the 24 bpp text console (`video-console-24bpp.patch`
-  added to the OS profile series, DarwinBoot `Video[1]=0` to select
-  `kPETextMode`, `serial=3` removed from `kernel_args`). The patch adds
-  `vc_paint_char_24` plus 24 bpp clear/scroll/reverse/cursor paths; the
-  console is acquired in `vcattach()` inside `PE_init_iokit`, before
-  `mac_policy_initmach`, and replays the early msgbuf. This should expose
-  the kernel abort/panic text for the synchronous exception on screen.
+- The 24 bpp text console works on the phone (image
+  `debug-boot-console.img`, sha256
+  `532195fc8b64fd4ffe942d19a2abd91dde4befb6974c9c0bcfafe2da60a56359`,
+  flashed 2026-12-30, readback matched): the photo shows kernel panic text on
+  the 720x1560 framebuffer, rendered as a paniclog tail (`Please go to
+  https://panic.apple.com to report this panic`, `Panicked task`,
+  `Panicked thread`, register/backtrace lines). The glyphs look doubled in
+  the photo. The top of the dump, including the `panic(...)` header and the
+  faulting `pc`/`lr`/`far`, has scrolled off the 97-row console.
+- `patches/xnu/panic-string-repeat.patch` (device series, after
+  `video-console-24bpp.patch`) appends the panic string (`panic(cpu ... caller
+  ...)` and `debugger_panic_str`) again after the paniclog footer so the
+  reason and register dump from `panic_with_thread_kernel_state` stay on the
+  bottom of the screen. The DEBUG image `debug-boot-panic-repeat.img` (sha256
+  `2b8e254f713e142b37fffaa6a42455332816d91abeb7b2778cc8cfc58601df7a`,
+  payload sha `12aed2f3...`) is built and awaiting a TWRP flash.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
    the CRLF `Mu_Basecore` feed.
-2. Flash the 24 bpp text-console DEBUG image when in TWRP and photograph the
-   screen: the kernel should replay the early `-v` boot messages and print the
-   synchronous-exception abort/panic text (with `debug=0x14e` the panic path
-   halts instead of rebooting).
-3. Use the console text to fix the synchronous fault, then continue marker
-   or console-guided bring-up through the rest of `_kernel_bootstrap_thread`
+2. Flash `debug-boot-panic-repeat.img` when in TWRP and photograph the
+   screen: the repeated panic string at the bottom should give the abort
+   reason and the faulting `pc`/`lr`/`sp`/`far`/`esr` registers from the
+   synchronous exception.
+3. Use the panic text to fix the synchronous fault, then continue
+   console-guided bring-up through the rest of `_kernel_bootstrap_thread`
    (after `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,
    `vm_free_delayed_pages`, `vm_pageout`), then toward `launchd`/userspace.
-4. Once the text console is verified on hardware, keep it for later bring-up
-   instead of band probes.
+4. Keep the 24 bpp text console for later bring-up instead of band probes.
 5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
@@ -105,5 +113,6 @@
 - `HAS_PSCI_MEMPROTECT_FAILING_ERRATA`, `PcdClusterCount` and exact
   `TzAppsRegnAddr/Size` values are unverified for this SDM450.
 - SimpleFbDxe stride assumption (width x 4 = 2880) versus live fb0 stride 2944.
-- What synchronous exception is taken after `_InitIOKit` setup (needs the
-  24 bpp console / panic text).
+- What synchronous exception is taken after `_InitIOKit` setup (the 24 bpp
+  console photo shows an XNU paniclog; the panic-string-repeat image should
+  name the faulting registers).

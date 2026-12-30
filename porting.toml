@@ -254,6 +254,7 @@ findings = [
   "The live Android fb0 reports 720x1560, 32 bpp, stride 2944 (not width x 4 = 2880); the ABL/UEFI GOP framebuffer used by DarwinBoot is 720x1560 with a 24 bpp RGB888 bitmask and 2160-byte rows.",
   "The live splash buffer is 0x90001000..0x913fffff, below DXE heap at 0x96000000.",
   "The XNU video console supports 8/16/30/32 bpp only; patches/xnu/video-console-24bpp.patch adds the 24 bpp paint/clear/scroll/reverse paths and DarwinBoot BootVideo.h sets Video[1]=0 to select kPETextMode.",
+  "The 24 bpp text console renders kernel text on the phone (observed 2026-12-30): debug-boot-console.img showed an XNU paniclog tail ending in the panic.apple.com footer; the panic header scrolled off. patches/xnu/panic-string-repeat.patch repeats the panic string after the footer so the abort reason and register dump stay on screen.",
 ]
 completion = [
   "SimpleFbDxe displays a stable GOP framebuffer on the panel, with the stride mismatch resolved.",
@@ -261,7 +262,7 @@ completion = [
 ]
 limits = [
   "No macOS/iOS UI output has been observed; MDP and DSI are unimplemented.",
-  "The 24 bpp XNU text console is built into the next DEBUG image but has not been confirmed on hardware yet.",
+  "The 24 bpp XNU text console is confirmed on hardware; the panic reason still needs the panic-string-repeat image flashed and photographed.",
 ]
 next_action = [
   "Use the firmware framebuffer as the first display milestone, then check stride and physical address from live logs.",

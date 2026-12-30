@@ -1,0 +1,21 @@
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+index 0a00656..46c002d 100644
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1452,6 +1452,16 @@ debugger_collect_diagnostics(unsigned int exception, unsigned int code, unsigned
+ 	}
+ 
+ 	paniclog_append_noflush("\nPlease go to https://panic.apple.com to report this panic\n");
++	/* Repeat the panic string after the footer so the reason and register state
++	 * stay visible on the last screen after the long diagnostic dump scrolled it off. */
++	if (debugger_panic_str) {
++		paniclog_append_noflush("panic(cpu %u caller 0x%lx): ", (unsigned) cpu_number(), debugger_panic_caller);
++#pragma clang diagnostic push
++#pragma clang diagnostic ignored "-Wformat-nonliteral"
++		_doprnt(debugger_panic_str, debugger_panic_args, consdebug_putc, 0);
++#pragma clang diagnostic pop
++		paniclog_append_noflush("\n");
++	}
+ 	panic_spin_forever();
+ }
+ 
