@@ -68,4 +68,5 @@ arch:../../../patches/xnu/zzyb-native-cryptex-os-view.patch
 arch:../../../patches/xnu/zzyc-owner-skip-launch-constraints.patch
 device:patches/xnu/video-console-24bpp.patch
 device:patches/xnu/panic-string-repeat.patch
+device:patches/xnu/dt-lockdown-after-vm-init.patch
 # omitted for 8796: zzz-boot-progress.patch

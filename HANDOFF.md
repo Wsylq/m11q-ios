@@ -74,18 +74,44 @@
   reason and register dump from `panic_with_thread_kernel_state` stay on the
   bottom of the screen. The DEBUG image `debug-boot-panic-repeat.img` (sha256
   `2b8e254f713e142b37fffaa6a42455332816d91abeb7b2778cc8cfc58601df7a`,
-  payload sha `12aed2f3...`) is built and awaiting a TWRP flash.
+  payload sha `12aed2f3...`, flashed 2026-12-30, readback matched) shows on
+  the phone: `panic(cpu 0 caller 0xfffffff0046e9f60): "failed to get
+  mix-n-match policy: 2"` (not an exception; the repeated string made the
+  reason visible).
+- Disassembly of the prelinked `com.apple.security.AppleImage4` pmap runtime
+  init (`0x46e98cc`) shows it branches on `SecureDTIsLockedDown()`: when true
+  it reads the policy from `/chosen` (`mix-n-match-prevention-status`,
+  `boot-manifest-hash`, and `/chosen/manifest-properties` `BNCH`/`love`).
+  BCM2837 defines neither KTRR nor CTRR, so the stock function returned false
+  and Image4 took the DT-less policy path, whose getter returned 2 (missing).
+  The generated ADT also lacked those `/chosen` properties.
+- `patches/xnu/dt-lockdown-after-vm-init.patch` (device series, after
+  `panic-string-repeat.patch`) makes `SecureDTIsLockedDown()` return a flag
+  set by `SecureDTSetLockedDownAfterVMInit()` immediately after
+  `arm_vm_physmap_init(args)` in `osfmk/arm64/arm_vm_init.c`, so the early
+  EXTRADATA/TrustCache and physmap sliding decisions still see false. The
+  local UniXNU copy of `scripts/unixnu/devicetree.py` was extended to accept
+  child nodes under `[adt.chosen]`; the OS profile now sets
+  `effective-security-mode-ap`, `internal-use-only-unit`, `research-enabled`,
+  `mix-n-match-prevention-status = 0`, `engineering-use-only-unit`,
+  `factory-prerelease-global-trust`, `board-id = 6`, a 48-byte zero
+  `boot-manifest-hash` and `/chosen/manifest-properties` `BNCH` (48 zero
+  bytes). New DEBUG image `debug-boot-dtlockdown.img` (sha256
+  `f86c0cf245082bafe076ba80f5537fa6a43492f3fb7ee177cf8d808609f4b7a4`,
+  payload sha `dcf8e113e904fe5751675d5814732c45d64a8b50beac3c0fa4a22eed960ae8b7`,
+  kernel sha `cab7adc9cc7ed49942679519dee345242b472f1803264597b811a19dc94c610a`,
+  ADT sha `76324fb5628b0bf852e32ef875d47f6027a928f0a5ca9aa2888c285b07cd59e7`)
+  is built and awaits a TWRP flash. iOS UI has not appeared.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
    the CRLF `Mu_Basecore` feed.
-2. Flash `debug-boot-panic-repeat.img` when in TWRP and photograph the
-   screen: the repeated panic string at the bottom should give the abort
-   reason and the faulting `pc`/`lr`/`sp`/`far`/`esr` registers from the
-   synchronous exception.
-3. Use the panic text to fix the synchronous fault, then continue
+2. Flash `debug-boot-dtlockdown.img` when in TWRP and photograph the screen:
+   the panic string and trailing registers should show whether AppleImage4
+   passes its pmap policy init and what stops next.
+3. Use the panic text to fix the next fault, then continue
    console-guided bring-up through the rest of `_kernel_bootstrap_thread`
    (after `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,
    `vm_free_delayed_pages`, `vm_pageout`), then toward `launchd`/userspace.

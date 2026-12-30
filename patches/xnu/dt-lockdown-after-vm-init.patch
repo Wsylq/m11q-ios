@@ -1,0 +1,52 @@
+diff --git a/pexpert/gen/device_tree.c b/pexpert/gen/device_tree.c
+--- a/pexpert/gen/device_tree.c
++++ b/pexpert/gen/device_tree.c
+@@ -242,6 +242,8 @@
+ 	DTEnd = (vm_offset_t)DTRootNode + DTSize;
+ 	DTInitialized = (DTRootNode != 0);
+ }
++
++static bool SecureDTLockedDownAfterVMInit;
+ 
+ bool
+ SecureDTIsLockedDown(void)
+@@ -264,7 +266,13 @@
+ 	}
+ 
+ #endif
+-	return false;
++	return SecureDTLockedDownAfterVMInit;
++}
++
++void
++SecureDTSetLockedDownAfterVMInit(void)
++{
++	SecureDTLockedDownAfterVMInit = true;
+ }
+ 
+ int
+diff --git a/pexpert/pexpert/device_tree.h b/pexpert/pexpert/device_tree.h
+--- a/pexpert/pexpert/device_tree.h
++++ b/pexpert/pexpert/device_tree.h
+@@ -146,6 +146,10 @@
+ /* contrast to SecureDTFindEntry. */
+ extern bool SecureDTIsLockedDown(void);
+ 
++/* Let a port without KTRR/CTRR report the device tree as locked down once
++ * arm_vm_init has finished sliding and validating it. */
++extern void SecureDTSetLockedDownAfterVMInit(void);
++
+ /*
+  *  -------------------------------------------------------------------------------
+  *  Entry Handling
+diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -2141,6 +2141,7 @@
+ 	arm_set_user_tbi();
+ 
+ 	arm_vm_physmap_init(args);
++	SecureDTSetLockedDownAfterVMInit();
+ 	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
+ 
+ #if XNU_MONITOR

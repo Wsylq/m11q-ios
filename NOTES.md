@@ -213,6 +213,27 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   screen. `debug-boot-panic-repeat.img` (sha256
   `2b8e254f713e142b37fffaa6a42455332816d91abeb7b2778cc8cfc58601df7a`,
   payload sha `12aed2f3c7f69316c94474339c33575a9530ba56f046ab2e2dda63b3f4b68942`)
-  is built and awaits a TWRP flash.
+  was flashed on 2026-12-30 (readback matched) and shows
+  `panic(cpu 0 caller 0xfffffff0046e9f60): "failed to get mix-n-match
+  policy: 2"` on the phone.
+- AppleImage4 pmap runtime init (`0x46e98cc` in the prelinked kext) calls
+  `SecureDTIsLockedDown()` and chooses the DT or DT-less policy ops. BCM2837
+  has no KTRR/CTRR, so `SecureDTIsLockedDown()` returned false and the
+  DT-less getter returned 2; the generated ADT also had no
+  `/chosen/mix-n-match-prevention-status`, `/chosen/boot-manifest-hash` or
+  `/chosen/manifest-properties/BNCH`. `patches/xnu/dt-lockdown-after-vm-init.patch`
+  adds a flag returned by `SecureDTIsLockedDown()` and set after
+  `arm_vm_physmap_init(args)` in `arm_vm_init.c` (keeping early sliding
+  decisions false). The local UniXNU copy of `scripts/unixnu/devicetree.py`
+  now merges configured child nodes under `[adt.chosen]`, and the profile
+  sets the `/chosen` security policy properties, `board-id = 6`,
+  `boot-manifest-hash` (48 zero bytes) and `manifest-properties` `BNCH`
+  (48 zero bytes). `debug-boot-dtlockdown.img` (sha256
+  `f86c0cf245082bafe076ba80f5537fa6a43492f3fb7ee177cf8d808609f4b7a4`,
+  payload sha `dcf8e113e904fe5751675d5814732c45d64a8b50beac3c0fa4a22eed960ae8b7`,
+  kernel sha `cab7adc9cc7ed49942679519dee345242b472f1803264597b811a19dc94c610a`,
+  ADT sha `76324fb5628b0bf852e32ef875d47f6027a928f0a5ca9aa2888c285b07cd59e7`)
+  is built and awaits a TWRP flash; the ADT was parsed from payload.img and
+  contains the new properties and BNCH.
 - iOS UI has not appeared; no boot claim is made beyond the observed band
   photos and console photo.
