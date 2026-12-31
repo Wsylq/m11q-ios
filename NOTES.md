@@ -235,5 +235,23 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   ADT sha `76324fb5628b0bf852e32ef875d47f6027a928f0a5ca9aa2888c285b07cd59e7`)
   is built and awaits a TWRP flash; the ADT was parsed from payload.img and
   contains the new properties and BNCH.
+- Flashing `debug-boot-dtlockdown.img` cleared the mix-n-match policy panic:
+  the phone now shows `panic(cpu 0 caller 0xfffffff0073fae90): Undefined
+  kernel instruction: pc=0xfffffff... instr=0 @sleh.c:950`. The backtrace
+  top shows `lr: 0xfffffff0073fae90` (`handle_uncategorized+0x1f0`),
+  `lr: 0xfffffff0073f9e44` (`sleh_synchronous+0x264`), `lr:
+  0xfffffff0073f95a4` (`fleh_synchronous+0x28`), i.e. a synchronous
+  exception reaches `handle_uncategorized` with `instr = 0`. Because
+  `handle_uncategorized` reads the instruction with a `COPYIN` whose return
+  is ignored, `instr = 0` is ambiguous between an actual `udf #0`
+  (`0x00000000`) at a known `udf` site and a failing `COPYIN` from an
+  unmapped `pc`. The photographed console text is doubled and the pc digits
+  are overexposed, so the pc cannot be read from the photo.
+- `patches/xnu/undef-instr-diag.patch` replaces the `handle_uncategorized`
+  panic format with short lines that fit the screenshot and avoid symbol
+  resolution: `UndefI` / `pc=%08x_%08x` / `lr=...` / `sp=...` / `fp=...` /
+  `instr=... x0=... x1=...` / `spsr=...`, printed from the saved state.
+  `debug-boot-undefdiag.img` is being built from it; this image has not been
+  flashed yet.
 - iOS UI has not appeared; no boot claim is made beyond the observed band
   photos and console photo.

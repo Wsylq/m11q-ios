@@ -102,15 +102,33 @@
   kernel sha `cab7adc9cc7ed49942679519dee345242b472f1803264597b811a19dc94c610a`,
   ADT sha `76324fb5628b0bf852e32ef875d47f6027a928f0a5ca9aa2888c285b07cd59e7`)
   is built and awaits a TWRP flash. iOS UI has not appeared.
+- `debug-boot-dtlockdown.img` was flashed on 2026-12-30; the mix-n-match
+  policy panic is gone. The phone now shows `panic(cpu 0 caller
+  0xfffffff0073fae90): Undefined kernel instruction: pc=0xfffffff...
+  instr=0 @sleh.c:950`, reached via `_fleh_synchronous` (lr
+  `0xfffffff0073f95a4`) -> `_sleh_synchronous` (lr `0xfffffff0073f9e44`) ->
+  `_handle_uncategorized` (lr `0xfffffff0073fae90`). `instr = 0` is
+  ambiguous: either a real `udf #0` at one of the known sites
+  (`0x73f9734`/`0x73f9768` fleh_irq/fiq, `0x73f9a00` preempt_underflow,
+  `0x73f9a44` preempt_count_notzero, `0x7402cc8` `_update_mdscr`,
+  `0x7402d84` `_set_tcr`, `0x7403150` `_fill32_nt`, `0x785b85c`
+  `_machine_exception`, `0x785bae4` `_os_cpu_in_cksum_mbuf`, `0x73ec84c`/
+  `0x73ecebc` checkpoint) or a failing `COPYIN` from an unmapped pc.
+- `patches/xnu/undef-instr-diag.patch` (device series, after
+  `dt-lockdown-after-vm-init.patch`) prints the saved state as photo-friendly
+  short lines `UndefI` / `pc=` / `lr=` / `sp=` / `fp=` / `instr= x0= x1=` /
+  `spsr=` instead of `%p` symbols. `debug-boot-undefdiag.img` is building
+  and has not been flashed yet.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
    the CRLF `Mu_Basecore` feed.
-2. Flash `debug-boot-dtlockdown.img` when in TWRP and photograph the screen:
-   the panic string and trailing registers should show whether AppleImage4
-   passes its pmap policy init and what stops next.
+2. Flash `debug-boot-undefdiag.img` when in TWRP and photograph the screen;
+   read the `pc=`, `lr=`, `instr=`, `x0=`, `x1=` and `spsr=` lines and resolve
+   `pc` in `/root/m11q-nm.txt` / `/root/m11q-kdis.txt` to identify the exact
+   faulting instruction, then fix the root cause.
 3. Use the panic text to fix the next fault, then continue
    console-guided bring-up through the rest of `_kernel_bootstrap_thread`
    (after `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,

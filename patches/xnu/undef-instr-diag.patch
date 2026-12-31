@@ -1,0 +1,15 @@
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -947,7 +947,11 @@
+ 			(void) ml_set_interrupts_enabled(interrupt_state);
+ 			return;
+ 		} else {
+-			panic("Undefined kernel instruction: pc=%p instr=%x", (void*)get_saved_state_pc(state), instr);
++			uint64_t dpc = (uint64_t)get_saved_state_pc(state);
++			uint64_t dlr = (uint64_t)get_saved_state_lr(state);
++			uint64_t dsp = (uint64_t)get_saved_state_sp(state);
++			uint64_t dfp = (uint64_t)get_saved_state_fp(state);
++			panic("UndefI\npc=%08x_%08x\nlr=%08x_%08x\nsp=%08x_%08x\nfp=%08x_%08x\ninstr=%08x x0=%08x x1=%08x\nspsr=%08x", (unsigned int)(dpc >> 32), (unsigned int)dpc, (unsigned int)(dlr >> 32), (unsigned int)dlr, (unsigned int)(dsp >> 32), (unsigned int)dsp, (unsigned int)(dfp >> 32), (unsigned int)dfp, instr, (unsigned int)get_saved_state_reg(state, 0), (unsigned int)get_saved_state_reg(state, 1), (unsigned int)get_saved_state_cpsr(state));
+ 		}
+ 	}
+ 

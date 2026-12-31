@@ -254,7 +254,9 @@ findings = [
   "The live Android fb0 reports 720x1560, 32 bpp, stride 2944 (not width x 4 = 2880); the ABL/UEFI GOP framebuffer used by DarwinBoot is 720x1560 with a 24 bpp RGB888 bitmask and 2160-byte rows.",
   "The live splash buffer is 0x90001000..0x913fffff, below DXE heap at 0x96000000.",
   "The XNU video console supports 8/16/30/32 bpp only; patches/xnu/video-console-24bpp.patch adds the 24 bpp paint/clear/scroll/reverse paths and DarwinBoot BootVideo.h sets Video[1]=0 to select kPETextMode.",
-  "The 24 bpp text console renders kernel text on the phone (observed 2026-12-30): debug-boot-console.img showed an XNU paniclog tail ending in the panic.apple.com footer; the panic header scrolled off. patches/xnu/panic-string-repeat.patch repeats the panic string after the footer so the abort reason and register dump stay on screen.",
+  "The 24 bpp text console renders kernel text on the phone (observed 2026-12-30): debug-boot-console.img showed an XNU paniclog tail ending in the panic.apple.com footer; the panic header scrolled off. patches/xnu/panic-string-repeat.patch repeats the panic string after the footer so the abort reason stays on screen.",
+  "debug-boot-panic-repeat.img then showed panic(cpu 0 caller 0xfffffff0046e9f60): failed to get mix-n-match policy: 2; patches/xnu/dt-lockdown-after-vm-init.patch made SecureDTIsLockedDown() true after arm_vm_physmap_init.",
+  "After that change the phone shows panic(cpu 0 caller 0xfffffff0073fae90): Undefined kernel instruction: pc=0xfffffff... instr=0 @sleh.c:950, reached via _fleh_synchronous -> _sleh_synchronous -> handle_uncategorized; the saved-state pc digits are unreadable in the photo, so the faulting instruction is not yet identified.",
 ]
 completion = [
   "SimpleFbDxe displays a stable GOP framebuffer on the panel, with the stride mismatch resolved.",
@@ -476,7 +478,7 @@ evidence = [
 id = "diagnostics"
 status = "planned"
 components = []
-paths = [".github/workflows/package.yml", "scripts/check-m11q.sh", "HANDOFF.md"]
+paths = [".github/workflows/package.yml", "scripts/check-m11q.sh", "HANDOFF.md", "patches/xnu/undef-instr-diag.patch", "profiles/os/ios-16.7.16-20H392/patches/xnu/series"]
 inputs = [
   "The live m11q exposes a BLSP1 UART at 0x78af000, IRQ 107, for debug serial output.",
   "The workflow records package.log and UniXNU/out/m11q/*/m11q/logs/*.log on failure.",
@@ -490,6 +492,8 @@ procedure = [
 ]
 findings = [
   "No hardware serial log has been captured for m11q yet. The physical microSD is reserved as read-only backup storage and must not receive diagnostic writes.",
+  "The 24 bpp text console and panic-string-repeat patches make the panic reason readable from phone photos; debug-boot-dtlockdown.img cleared the mix-n-match policy panic and exposed an undefined-instruction panic at sleh.c:950 with instr=0, whose pc digits are not legible in the photo.",
+  "patches/xnu/undef-instr-diag.patch prints the saved state of handle_uncategorized as short lines (pc/lr/sp/fp/instr/x0/x1/spsr) so the faulting pc can be read from a photo and resolved against nm; the image is building.",
   "The package workflow uses macos-26 after the macos-26-intel attempt timed out in Homebrew tools; build-logs are uploaded on failure for diagnosis.",
 ]
 completion = [
@@ -504,4 +508,6 @@ next_action = [
 evidence = [
   { kind = "source", reference = "scripts/check-m11q.sh", result = "Offline host check script for dtc, ADT, status, tree and porting records." },
   { kind = "source", reference = "soc/msm8953/dts/msm8953.dtsi", result = "UART node at 0x78af000 with IRQ 107 for serial diagnostics." },
+  { kind = "source", reference = "patches/xnu/undef-instr-diag.patch", result = "Prints saved pc/lr/sp/fp/instr/x0/x1/spsr on the undefined-instruction panic path." },
+  { kind = "source", reference = "profiles/os/ios-16.7.16-20H392/patches/xnu/series", result = "OS patch series including the m11q console, panic-repeat, dt-lockdown and undef-instr-diag patches." },
 ]
