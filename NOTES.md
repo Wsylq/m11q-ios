@@ -251,7 +251,10 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   panic format with short lines that fit the screenshot and avoid symbol
   resolution: `UndefI` / `pc=%08x_%08x` / `lr=...` / `sp=...` / `fp=...` /
   `instr=... x0=... x1=...` / `spsr=...`, printed from the saved state.
-  `debug-boot-undefdiag.img` is being built from it; this image has not been
-  flashed yet.
-- iOS UI has not appeared; no boot claim is made beyond the observed band
-  photos and console photo.
+  `debug-boot-undefdiag.img` (sha256
+  `2f4571df211c09e3ac1078b1dc9f380281efca726cdf9516984c3f30f102f635`,
+  payload sha `c11baeeff7decdd4d3e7e3950dbdbb098531100ea270bbc641c58809178c07f5`,
+  kernel sha `0b27fdcfc7e1ffa16616be13b79ae75d263642cf2090e90dbce84e1f84da3d3e`)
+  is built and awaits a TWRP flash; the format string is present in the
+  packaged image. iOS UI has not appeared; no boot claim is made beyond the
+  observed band photos and console photo.

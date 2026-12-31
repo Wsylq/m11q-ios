@@ -117,8 +117,11 @@
 - `patches/xnu/undef-instr-diag.patch` (device series, after
   `dt-lockdown-after-vm-init.patch`) prints the saved state as photo-friendly
   short lines `UndefI` / `pc=` / `lr=` / `sp=` / `fp=` / `instr= x0= x1=` /
-  `spsr=` instead of `%p` symbols. `debug-boot-undefdiag.img` is building
-  and has not been flashed yet.
+  `spsr=` instead of `%p` symbols. `debug-boot-undefdiag.img` is built (sha256
+  `2f4571df211c09e3ac1078b1dc9f380281efca726cdf9516984c3f30f102f635`,
+  payload sha `c11baeeff7decdd4d3e7e3950dbdbb098531100ea270bbc641c58809178c07f5`,
+  kernel sha `0b27fdcfc7e1ffa16616be13b79ae75d263642cf2090e90dbce84e1f84da3d3e`)
+  and awaits a TWRP flash.
 
 ## Immediate sequence
 

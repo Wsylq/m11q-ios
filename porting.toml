@@ -493,7 +493,7 @@ procedure = [
 findings = [
   "No hardware serial log has been captured for m11q yet. The physical microSD is reserved as read-only backup storage and must not receive diagnostic writes.",
   "The 24 bpp text console and panic-string-repeat patches make the panic reason readable from phone photos; debug-boot-dtlockdown.img cleared the mix-n-match policy panic and exposed an undefined-instruction panic at sleh.c:950 with instr=0, whose pc digits are not legible in the photo.",
-  "patches/xnu/undef-instr-diag.patch prints the saved state of handle_uncategorized as short lines (pc/lr/sp/fp/instr/x0/x1/spsr) so the faulting pc can be read from a photo and resolved against nm; the image is building.",
+  "patches/xnu/undef-instr-diag.patch prints the saved state of handle_uncategorized as short lines (pc/lr/sp/fp/instr/x0/x1/spsr) so the faulting pc can be read from a photo and resolved against nm; debug-boot-undefdiag.img was built locally (sha256 2f4571df211c09e3ac1078b1dc9f380281efca726cdf9516984c3f30f102f635) and awaits a TWRP flash.",
   "The package workflow uses macos-26 after the macos-26-intel attempt timed out in Homebrew tools; build-logs are uploaded on failure for diagnosis.",
 ]
 completion = [
