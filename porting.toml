@@ -493,7 +493,8 @@ procedure = [
 findings = [
   "No hardware serial log has been captured for m11q yet. The physical microSD is reserved as read-only backup storage and must not receive diagnostic writes.",
   "The 24 bpp text console and panic-string-repeat patches make the panic reason readable from phone photos; debug-boot-dtlockdown.img cleared the mix-n-match policy panic and exposed an undefined-instruction panic at sleh.c:950 with instr=0, whose pc digits are not legible in the photo.",
-  "patches/xnu/undef-instr-diag.patch prints the saved state of handle_uncategorized as short lines (pc/lr/sp/fp/instr/x0/x1/spsr) so the faulting pc can be read from a photo and resolved against nm; debug-boot-undefdiag.img was built locally (sha256 2f4571df211c09e3ac1078b1dc9f380281efca726cdf9516984c3f30f102f635) and awaits a TWRP flash.",
+  "patches/xnu/undef-instr-diag.patch prints the saved state of handle_uncategorized as short lines; the flashed debug-boot-undefdiag.img showed pc=fffffff0_04a80038, lr=fffffff0_0799dda0, x1=fffffff0_07aa25a8, instr=0, i.e. the NativeAES IOAESAccelerator C2 call landing in a zero hole because the recorded native AES bindings belonged to a different kernelcache (f18b4df8...).",
+  "The 22 native AES absolute bindings were re-derived for the pinned m11q kernelcache (2ec297ba...) from the IOCryptoAcceleratorFamily kext Mach-O and its 181-slot IOAESAccelerator vtable at original 0xfffffff006ca89f8 (candidate slid 0xfffffff0046d9000 for the module, C2 0xfffffff0046d9038); debug-boot-aesfix.img was rebuilt locally (sha256 de016f11b354603e32347a53720dc7a5b6bc45403b78b007caae22c4a8439628) with no stale targets and awaits a TWRP flash.",
   "The package workflow uses macos-26 after the macos-26-intel attempt timed out in Homebrew tools; build-logs are uploaded on failure for diagnosis.",
 ]
 completion = [

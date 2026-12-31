@@ -255,6 +255,35 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   `2f4571df211c09e3ac1078b1dc9f380281efca726cdf9516984c3f30f102f635`,
   payload sha `c11baeeff7decdd4d3e7e3950dbdbb098531100ea270bbc641c58809178c07f5`,
   kernel sha `0b27fdcfc7e1ffa16616be13b79ae75d263642cf2090e90dbce84e1f84da3d3e`)
-  is built and awaits a TWRP flash; the format string is present in the
-  packaged image. iOS UI has not appeared; no boot claim is made beyond the
-  observed band photos and console photo.
+  was flashed from TWRP (readback matched) and the console shows
+  `pc=fffffff0_04a80038`, `lr=fffffff0_0799dda0`, `x1=fffffff0_07aa25a8`,
+  `instr=0`. `lr` is inside the prelinked kernel's `NativeAES`
+  (`0x799dd9c` is the `bl` to the IOAESAccelerator C2 constructor), and the
+  stale recorded `scripts/data/native-aes-original-bindings.S` absolute
+  addresses belonged to a different kernelcache (`f18b4df8...`). In the m11q
+  pinned kernelcache (`2ec297ba...`), `com.apple.iokit.IOCryptoAcceleratorFamily`
+  is emitted at original `0xfffffff0056d9000` (candidate slid
+  `0xfffffff0046d9000`); the recorded C2 target `0xfffffff004a80038` was a
+  zero hole in `__PLK_TEXT_EXEC`. The 22 `.set` addresses were re-derived from
+  the pinned kext Mach-O and its 181-slot IOAESAccelerator vtable
+  (`0xfffffff006ca89f8` original / `0xfffffff005ca89f8` slid) and updated in
+  the local UniXNU copy plus the build tree:
+  C2 `0xfffffff0046d9038`, D2 `0xfffffff0046d9078`, D1 `0xfffffff0046d907c`,
+  getMetaClass `0xfffffff0046d90c4`, start `0xfffffff0046d93ec`,
+  getAlgorithmName `0xfffffff0046d93e0`, callPlatformFunction
+  `0xfffffff0046d9920`, getWorkLoop `0xfffffff0046d99f4`, performAES(void*)
+  `0xfffffff0046d9a24`, performAES(IOMemoryDescriptor*) `0xfffffff0046d9c8c`,
+  completeAESQuantum `0xfffffff0046da05c`, performAESQuantum
+  `0xfffffff0046da0dc`, performImmediateAES `0xfffffff0046da100`,
+  disableHardwareKey `0xfffffff0046da10c`, isKeySupported
+  `0xfffffff0046da110`, getSupportedOptions `0xfffffff0046da118`,
+  _queueLocked `0xfffffff0046da12c`, _startCommand `0xfffffff0046da244`,
+  _completeAES `0xfffffff0046da2ac`, createSpecialKeys
+  `0xfffffff0046da420`, gMetaClass `0xfffffff006a11050`. The rebuilt
+  `debug-boot-aesfix.img` (sha256
+  `de016f11b354603e32347a53720dc7a5b6bc45403b78b007caae22c4a8439628`,
+  payload sha `6780c2f1db176ee802802d7831b42964b54f3aa0b8b9a9be8f28e86c266bb4b7`,
+  kernel sha `f6d6cdd33af6dc2c50fd1afb24ddc923d316b11fdf3ce59988349e9fb8bd3797`)
+  has all six native branches targeting valid IOCrypto starts and no stale
+  `0x4a80xxx` targets, and awaits a TWRP flash. iOS UI has not appeared; no
+  boot claim is made beyond the observed band photos and console photo.
