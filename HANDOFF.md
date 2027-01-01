@@ -214,13 +214,21 @@
 1. Both repositories are pushed (no AI attribution). The latest device commit
    records the device-verified read-only eMMC driver; firmware is unchanged
    since `c87796e`.
-2. Build the m11q SHNGROOT userdata image (it needs an `OS` window and
-   optional `SystemOS` window from the iPhone10,3 16.7.16 20H392 IPSW).
+2. Host-built SHNGROOT userdata image is ready at
+   `F:/Porting-IOS/work/m11q-userdata/userdata-root.img` (8,380,219,392
+   bytes, sha256 `2c2aca3feb7585c91b80ec6b50cc1888ac9315f4c77d981566de5dd902eabefa`;
+   `OS` 5,635,081,728 bytes at `0x100000`, `SystemOS` 2,743,074,816 bytes
+   at `0x150000000`; manifest sha256 `6d7ac29a...`), built from the local
+   iPhone10,3 16.7.16 20H392 IPSW and host-verified. It fits the 52.6 GiB
+   `userdata` partition; not flashed yet.
 3. Get explicit approval and a verified backup of internal `userdata`
-   (`mmcblk0p78`) before writing that image through TWRP.
-4. Then test whether `NativeRamBlock` exposes the OS window and APFS mounts
-   the root volume; continue sealed-root handling and toward
-   `launchd`/userspace.
+   (`mmcblk0p78`) before writing that image through TWRP. Stream backups
+   and writes over adb (`exec-out`/`exec-in`) instead of storing multi-GiB
+   files in TWRP RAM; never write microSD or EFS.
+4. Then flash the userdata image together with the device-verified clean
+   `debug-boot-emmc.img` (sha256 `2c9f6c6b...`), and test whether
+   `NativeRamBlock` exposes the OS window and APFS mounts the root volume;
+   continue sealed-root handling and toward `launchd`/userspace.
 5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;

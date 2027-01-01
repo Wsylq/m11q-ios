@@ -235,17 +235,18 @@ findings = [
   "package/storage-bindings.json binds the pinned prelinked kernel (7098f615...) and the 190-slot IOBlockStorageDevice vtable at candidate 0xfffffff005c73f50 with 176 kernel-bound slots; scripts/build-m11q-storage.py binds the 11 IOStorageFamily imports.",
   "The 2027-01-01 DEBUG build at device commit f6a82bd produced debug-boot-emmc.img (64,055,296 bytes, sha256 2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078), payload sha256 bfbff0f78abd35b25328566bdda0e96aac56f2e209cece411f6aa6f2ef8767e5, kernel sha256 f3b50802ea219d4b8f9f44244636fe327b5a87d53378d12106b4f7eff7e5a84c and ADT sha256 7d1390532de4a48363dfc972ed6f021444b4c286019b7afeef8dcc81f2e46e63; the payload contains /chosen/root-matching for UUID DADD93F8-DBBF-4B17-A1DF-0F11E64172F7 and no RAM disk memory-map entry.",
   "Flashing debug-boot-emmc.img from TWRP to internal mmcblk0p62 (readback matched) still reached the root mount panic (caller 0xfffffff00795bdf0 after the kernel layout shift). A temporary diagnostic build debug-boot-emmc-diag.img (sha256 b117b2644d8e9f12d86504851658c6786b78ee4600e1ff7c0c50660ead8e0c82), flashed the same way with readback matched, panicked on the missing SHNGROOT header and showed M11Q MMC DIAG part=0xb41800 nsect=110340056 fs=F2FS dma=1 magic=00000000 at caller 0xfffffff0079ab9f0 in _m11q_mmc_open_window; the temporary diagnostic panic was removed afterward.",
+  "A host build on 2027-01-01 from the local iPhone10,3 16.7.16 20H392 IPSW produced userdata-root.img (8,380,219,392 bytes, sha256 2c2aca3feb7585c91b80ec6b50cc1888ac9315f4c77d981566de5dd902eabefa) with SHNGROOT manifest sha256 6d7ac29abd2a32e8a378728c27e6ddf9884efe5f2e5c876f45b4d17a248f40b9: version 1, two windows (OS 5,635,081,728 bytes at offset 0x100000 sha256 6e87bfcaa8eca952e00b719f333d1f1060715a63566112267ad8730e1ed98906; SystemOS 2,743,074,816 bytes at offset 0x150000000 sha256 9cd738f3b0169055549df84ad6d8d13e50a2da39af618ce0522ca4e06df86849), fitting the 56,494,108,672-byte userdata partition. The image was verified on the host (manifest magic/hash, window rows, full image sha256) and has not been flashed; a clean source rebuild reproduced the same code state with only nondeterministic build metadata differences (kernel LC_UUID/build time/KCID, ADT random-seed).",
 ]
 completion = [
   "A read-only eMMC driver enumerates sdhci@7824900 and the userdata GPT window without touching mmcblk1.",
   "No code path writes any partition outside userdata after a verified backup.",
 ]
 limits = [
-  "The read-only path is device-verified on stock Android userdata (F2FS, ADMA2, GPT userdata at 0xb41800); SHNGROOT windows are absent there, so OS/SystemOS IOMedia publication and APFS root mount are still unverified.",
+  "The read-only path is device-verified on stock Android userdata (F2FS, ADMA2, GPT userdata at 0xb41800); SHNGROOT windows are absent there, so OS/SystemOS IOMedia publication and APFS root mount are still unverified. The SHNGROOT userdata image is host-built and verified but not flashed.",
   "No write path exists; Data seed/persistence and mounted APFS root are not implemented.",
 ]
 next_action = [
-  "Build a SHNGROOT userdata image with the OS window, get explicit approval and a verified internal userdata backup, then flash it to test the NativeRamBlock OS window and APFS root mount.",
+  "Get explicit approval and a verified backup of internal userdata (mmcblk0p78), then flash the host-built SHNGROOT userdata image and clean debug-boot-emmc.img via TWRP to test the NativeRamBlock OS window and APFS root mount.",
 ]
 evidence = [
   { kind = "source", reference = "board.toml", result = "userdata GPT window derived from the live m11q GPT, explicit archive plan and root_match_volume_uuid." },

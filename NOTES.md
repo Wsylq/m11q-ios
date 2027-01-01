@@ -429,6 +429,25 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   stock Android partition, and no SHNGROOT header (`magic=00000000`). The
   temporary diagnostic panic was removed and the committed clean source was
   restored.
-- Mounting an actual root volume needs a SHNGROOT userdata image built and
-  flashed only after explicit approval and a verified internal `userdata`
+- A host build on 2027-01-01 from the local
+  `F:/Porting-IOS/ipsw/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw`
+  (profile windows `OS` and optional `SystemOS`) produced
+  `userdata-root.img` (8,380,219,392 bytes, sha256
+  `2c2aca3feb7585c91b80ec6b50cc1888ac9315f4c77d981566de5dd902eabefa`,
+  copied to `F:/Porting-IOS/work/m11q-userdata/`). The SHNGROOT manifest
+  (sha256 `6d7ac29abd2a32e8a378728c27e6ddf9884efe5f2e5c876f45b4d17a248f40b9`)
+  is version 1 with two 512-byte-block read-only windows: `OS`
+  5,635,081,728 bytes at `0x100000` (sha256 `6e87bfca...`, GPT with APFS
+  container `NXSB`) and `SystemOS` 2,743,074,816 bytes at `0x150000000`
+  (sha256 `9cd738f3...`). The image fits the 56,494,108,672-byte userdata
+  partition; manifest magic, row fields, header hash and full image hash were
+  verified on the host. It has not been flashed.
+- Rebuilding clean `m11q_emmc.c` after removing the diagnostic panic gave a
+  new image (`e45cf5ed...`); the payload/ADT differ from the device-verified
+  clean image only in nondeterministic build metadata (kernel LC_UUID,
+  version timestamp, KCID and the 256-byte ADT `random-seed`), so the
+  device-verified clean image remains
+  `2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078`.
+- Mounting an actual root volume needs the SHNGROOT userdata image flashed
+  only after explicit approval and a verified internal `userdata`
   (`mmcblk0p78`) backup; never the microSD or EFS.
