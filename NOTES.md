@@ -318,3 +318,29 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   and awaits a TWRP flash. The local source change lives in the UniXNU
   checkout; no `aes-interface-audit.json` is present so the recorded `.S`
   bindings are still used.
+- Flashing `debug-boot-aeskey.img` via TWRP (internal `mmcblk0p62`,
+  readback matched) cleared the `performAES: 0xe00002c7` panic. The phone
+  photo (`6398beff...jpeg`) shows a double-printed console panic:
+  `panic(cpu 2 caller 0xfffffff0047176a0): "AMFI: No PMGR?\n"
+  @ConfigurationSettings.cpp:152`. That string lives in
+  `com.apple.driver.AppleMobileFileIntegrity` at candidate VA
+  `0xfffffff003e262b5` (caller block `0xfffffff004717664`, panic wrapper
+  LR `0xfffffff0047176a0`). The AMFI developer-mode setup at
+  `0xfffffff0046fe730` loads the "booted in a VM" byte
+  `[0xfffffff005cb67ad]` (zero in the pinned kernelcache) and at
+  `0xfffffff0046fe74c` does `cbnz w8, 0xfffffff0046fe7d8`; since the byte
+  is zero it calls `waitForMatchingService("ApplePMGRNub")` and panics
+  when the service is absent (no ApplePMGR on m11q). The VM path at
+  `0x46fe7d8` skips both the lookup and the property read.
+- `scripts/emit-prelink-m11q.py` now post-processes the prelinked candidate:
+  after the kit prelink emits it, `patch_amfi_pmgr()` checks the word at
+  `0xfffffff0046fe74c` is `0x35000468` (`cbnz w8, 0xfffffff0046fe7d8`) and
+  writes `0x14000023` (`b 0xfffffff0046fe7d8`), then updates
+  `candidate_sha256` and records `m11q_post_prelink_patches` in the
+  report. The rebuilt DEBUG image `debug-boot-amfipmgr.img` (sha256
+  `a1f533847317f6933ac1e9c919323f8cad4bfa732b22440a7c02d33f5f6e74b4`,
+  64,055,296 bytes; payload sha
+  `80631a4ccf78a76e9cb2a94f91e2d5c6f216706df4c0dac8e8e8b912531b769b`,
+  kernel sha `7098f61512bef2203e5ed15a8d9dc7b1b78e5870d2dbf446f59004e9d3f61b19`)
+  was host-verified (patched word `0x14000023` at `__PLK_TEXT_EXEC`
+  offset `0x19ee74c`, report sha matches) and awaits a TWRP flash.

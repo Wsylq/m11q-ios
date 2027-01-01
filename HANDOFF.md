@@ -217,3 +217,24 @@
 - What synchronous exception is taken after `_InitIOKit` setup (the 24 bpp
   console photo shows an XNU paniclog; the panic-string-repeat image should
   name the faulting registers).
+- Flashing `debug-boot-aeskey.img` (internal `mmcblk0p62`, readback
+  matched) cleared the `performAES: 0xe00002c7` panic; the phone photo
+  shows `panic(cpu 2 caller 0xfffffff0047176a0): "AMFI: No PMGR?\n"
+  @ConfigurationSettings.cpp:152`. AMFI's developer-mode setup at
+  `0xfffffff0046fe730` loads the booted-in-VM byte `[0xfffffff005cb67ad]`
+  (zero in the pinned kernelcache); at `0xfffffff0046fe74c` it does
+  `cbnz w8, 0xfffffff0046fe7d8` to skip the `ApplePMGRNub` lookup and go
+  to the VM path, but a zero byte makes it look up a service m11q lacks
+  and panic at line 152.
+- `scripts/emit-prelink-m11q.py` now post-processes the prelinked
+  candidate: `patch_amfi_pmgr()` verifies `0x35000468` at
+  `0xfffffff0046fe74c` and writes `0x14000023` (`b 0xfffffff0046fe7d8`),
+  updates `candidate_sha256` and adds `m11q_post_prelink_patches` to the
+  prelink report. Rebuilt DEBUG image `debug-boot-amfipmgr.img` (sha256
+  `a1f533847317f6933ac1e9c919323f8cad4bfa732b22440a7c02d33f5f6e74b4`,
+  64,055,296 bytes; payload sha
+  `80631a4ccf78a76e9cb2a94f91e2d5c6f216706df4c0dac8e8e8b912531b769b`;
+  kernel sha
+  `7098f61512bef2203e5ed15a8d9dc7b1b78e5870d2dbf446f59004e9d3f61b19`)
+  was host-verified (patched word at `__PLK_TEXT_EXEC` offset `0x19ee74c`,
+  report sha matches) and awaits a TWRP flash. iOS UI has not appeared.

@@ -11,12 +11,18 @@ catalogues do not cover.
 This adapter adds only that table, after checking it sits between functions in
 the original kernelcache and matches the measured SHA-256, then runs the kit
 tool unchanged. It does not weaken instruction_inventory's safety test.
+
+After the prelink writes its candidate, it applies one device-specific patch
+inside the prelinked AppleMobileFileIntegrity code: the "booted in a VM" check
+in ConfigurationSettings is made unconditional so AMFI skips the ApplePMGRNub
+service lookup that panics as "AMFI: No PMGR?" on boards without Apple PMGR.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import importlib.util
+import json
 import struct
 import sys
 from pathlib import Path
@@ -32,6 +38,40 @@ LIBM_POOL_SHA256 = '73df5b757c53532583e3686b7d93df11ec1f5dd8c201d05502654a7812cc
 
 RET = 0xD65F03C0
 PROLOGUE_PAIR = (0xA9BF7BFD, 0x910003FD)  # stp x29, x30, [sp, #-16]! ; mov x29, sp
+
+# AppleMobileFileIntegrity ConfigurationSettings developer-mode setup: the byte
+# at 0xfffffff005cb67ad says "booted in a VM"; when set, the code skips
+# waitForMatchingService("ApplePMGRNub") + the property read and jumps straight
+# to 0xfffffff0046fe7d8. On m11q that service never exists, so the original
+# lookup panics at ConfigurationSettings.cpp:152. Turn the conditional branch
+# into an unconditional one to follow the VM path.
+AMFI_PMGR_SKIP_VA = 0xFFFFFFF0046FE74C
+AMFI_PMGR_SKIP_ORIGINAL = 0x35000468  # cbnz w8, 0xfffffff0046fe7d8
+AMFI_PMGR_SKIP_PATCH = 0x14000023     # b 0xfffffff0046fe7d8
+
+
+def patch_amfi_pmgr(output: Path, np) -> None:
+    data = bytearray(output.read_bytes())
+    image = np.macho(bytes(data))
+    offset = np.backed_offset(image['segments'], AMFI_PMGR_SKIP_VA, 4, len(data))
+    word, = struct.unpack_from('<I', data, offset)
+    if word != AMFI_PMGR_SKIP_ORIGINAL:
+        fail(f'AMFI skip branch at {AMFI_PMGR_SKIP_VA:#x} is {word:#010x}, '
+             f'expected {AMFI_PMGR_SKIP_ORIGINAL:#010x}')
+    struct.pack_into('<I', data, offset, AMFI_PMGR_SKIP_PATCH)
+    output.write_bytes(data)
+    report_path = output.with_suffix('.json')
+    if report_path.is_file():
+        report = json.loads(report_path.read_text())
+        report['candidate_sha256'] = hashlib.sha256(data).hexdigest()
+        report['m11q_post_prelink_patches'] = [{
+            'va': f'{AMFI_PMGR_SKIP_VA:#x}',
+            'original': f'{AMFI_PMGR_SKIP_ORIGINAL:#010x}',
+            'patched': f'{AMFI_PMGR_SKIP_PATCH:#010x}',
+            'purpose': 'AMFI ConfigurationSettings skips missing ApplePMGRNub lookup like the VM path',
+        }]
+        report_path.write_text(json.dumps(report, indent=2) + '\n')
+    print(f'emit-prelink-m11q: AMFI PMGR skip branch at {AMFI_PMGR_SKIP_VA:#x} patched to {AMFI_PMGR_SKIP_PATCH:#010x}')
 
 
 def fail(message: str) -> None:
@@ -89,6 +129,8 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--prelinked', type=Path, required=True,
                         help='the original kernelcache, to verify the literal pool against')
+    parser.add_argument('--output', type=Path,
+                        help='candidate kernel.macho to post-process after prelink')
     args, _ = parser.parse_known_args()
 
     emit = load_kit()
@@ -100,7 +142,11 @@ def main() -> int:
     emit.MATH_LITERAL_POOLS = (*emit.MATH_LITERAL_POOLS,
                                (prefix, LIBM_POOL_SIZE, LIBM_POOL_SHA256))
     print(f'emit-prelink-m11q: Libm literal pool {LIBM_POOL_VA:#x}+{LIBM_POOL_SIZE:#x} verified and known')
-    return emit.main()
+    emit.main()
+    if args.output is None:
+        fail('--output missing')
+    patch_amfi_pmgr(args.output, np)
+    return 0
 
 
 if __name__ == '__main__':
