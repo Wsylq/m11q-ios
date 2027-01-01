@@ -358,3 +358,60 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   kernel now reaches `bsd_init` root-device lookup; the next milestone is a
   read-only eMMC/SDHCI block device for SDCC1 (`sdhci@7824900`) that exposes
   the userdata SHNGROOT windows (OS/SystemOS) so APFS can mount a root volume.
+
+## Read-only eMMC storage milestone (2027-01-01, host-verified)
+
+- Added a board-local storage archive `build/ram-block/libRamBlock.a`,
+  selected by `CONFIG_XNU_NATIVE_RAM_BLOCK=y` in `configs/m11q_defconfig`.
+  `board.toml` now lists the complete archive plan explicitly (the arch
+  defaults plus `build-m11q-storage.py`), so all build-stage components stay
+  selected.
+- `package/m11q_emmc.c` is a read-only SDCC1 eMMC driver for
+  `sdhci@7824900`: GCC_SDCC1 gating, 400 kHz init and 50 MHz clock, 18 V /
+  8-bit / high-speed switch, ADMA2 with PIO fallback, GPT lookup for
+  `userdata`, SHNGROOT header/window lookup and a chunked raw sector read
+  API. It has no write API. Boot arguments are `mmcroot` (default
+  `userdata`) and `mmcdma` (default 1); log prefix is `M11Q MMC:`.
+- `package/NativeRamBlock.cpp` (plus the pinned upstream `SparseDisk.h`,
+  `PersistOverlay.h`, `DirectDisk.h`, `SeedDisk.h`) now exposes the SHNGROOT
+  `OS` and `SystemOS` windows as read-only `IOMedia` volumes with
+  `kIOPropertyMediumTypeSolidStateKey`; writes return `kIOReturnNotWritable`.
+  With `packed_data_ramdisk = false` and no Data seed, the eMMC branch runs.
+- The pinned upstream `NativeRamBlock.cpp` declares six optional
+  `native_ufs_store_*` hooks as `weak_import`; the kernel link cannot leave
+  weak imports undefined. `package/m11q_ramblock_weak.c` supplies weak hidden
+  defaults (mode 0, GPT check 0, open/read/write/sync failure), keeping the
+  persistence overlay compiled but inactive at runtime.
+- `package/storage-bindings.json` pins the m11q pinned kernelcache
+  (`2ec297ba...`, prelinked `7098f615...`, slide `-0x1000000`) and the
+  190-slot `IOBlockStorageDevice` vtable from candidate `0xfffffff005c73f50`
+  (176 kernel-bound slots, 14 pure-virtual slots). `scripts/build-m11q-storage.py`
+  compiles the C++/C objects, binds 11 `IOStorageFamily` imports and archives
+  them; the archive log reports `176 kernel-bound slots` and bindings sha256
+  `b578cfd6e41fddccd5ceae32fdb50e72476f50b0031657c0360bc10bdc6042f3`.
+- `board.toml` `[payload.adt]` now sets `root_match_volume_uuid =
+  "DADD93F8-DBBF-4B17-A1DF-0F11E64172F7"` (iPhone10,3 16.7.16 20H392 `OS`
+  APFS volume) and `packed_data_ramdisk = false`. The generated payload
+  contains `/chosen/root-matching` with `IOProviderClass = IOMedia` and that
+  UUID, and `/chosen/memory-map` with no RAMDisk/PackedRAMDisk entries.
+- Integrated DEBUG build succeeded on 2027-01-01 at device commit
+  `f6a82bd6789f7ed1e24aa171f526d64b43e92103`:
+  `debug-boot-emmc.img` is 64,055,296 bytes, sha256
+  `2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078`;
+  payload sha256
+  `bfbff0f78abd35b25328566bdda0e96aac56f2e209cece411f6aa6f2ef8767e5`;
+  kernel sha256
+  `f3b50802ea219d4b8f9f44244636fe327b5a87d53378d12106b4f7eff7e5a84c`;
+  payload-kernel sha256
+  `754b3365ec66987ff588ba228170f264b9fbc316f8a94599f2a52939546c10b8`;
+  ADT sha256
+  `7d1390532de4a48363dfc972ed6f021444b4c286019b7afeef8dcc81f2e46e63`;
+  `data_ramdisk_sha256` and `trust_cache_sha256` are null. The kernel image
+  contains `_m11q_mmc_open_window`, `_m11q_mmc_read_raw`, the guarded
+  `NativeRamBlock` personality and the `M11Q MMC:` strings.
+- This image has not been flashed yet. On stock Android userdata the expected
+  first observation is the `M11Q MMC:` init/GPT/signature log followed by no
+  SHNGROOT window and the existing root mount panic; mounting an actual root
+  volume needs a SHNGROOT userdata image built and flashed only after explicit
+  approval and a verified `userdata` backup (internal `mmcblk0p78`, never the
+  microSD or EFS).

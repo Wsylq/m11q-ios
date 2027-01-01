@@ -178,19 +178,45 @@
   `performAES` at `0xfffffff00799e5e0`, vtable slot
   `0xfffffff0071fa6e8`) and awaits a TWRP flash. iOS UI has not appeared.
 
+## Read-only eMMC storage milestone (2027-01-01)
+
+- Host-verified but not yet flashed: `debug-boot-emmc.img` (64,055,296 bytes,
+  sha256 `2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078`;
+  payload `bfbff0f7...`, kernel `f3b50802...`, payload kernel `754b3365...`,
+  ADT `7d139053...`) at device commit `f6a82bd`.
+- `CONFIG_XNU_NATIVE_RAM_BLOCK=y` selects `build/ram-block/libRamBlock.a`:
+  `package/m11q_emmc.c` (read-only SDCC1 eMMC, GPT `userdata`, SHNGROOT
+  windows, ADMA2/PIO, no write API), `package/NativeRamBlock.cpp` (OS and
+  SystemOS read-only `IOMedia` volumes), `package/m11q_ramblock_weak.c`
+  (weak defaults for the optional UFS store hooks), and
+  `package/storage-bindings.json` (190-slot IOBlockStorageDevice vtable,
+  176 kernel-bound slots; archive log binds 11 IOStorageFamily imports).
+- `[payload.adt]` has `packed_data_ramdisk = false` and
+  `root_match_volume_uuid = "DADD93F8-DBBF-4B17-A1DF-0F11E64172F7"`; the
+  payload contains `/chosen/root-matching` and a memory-map with no RAM disk.
+- On stock Android userdata, expect `M11Q MMC:` init/GPT/signature logs then
+  no SHNGROOT window and the existing root mount panic. Mounting an actual
+  root volume requires a SHNGROOT userdata image, built and flashed only after
+  explicit approval and a verified `userdata` backup (internal `mmcblk0p78`,
+  never `mmcblk1*` or EFS).
+
 ## Immediate sequence
 
-1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
-   `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
-   the CRLF `Mu_Basecore` feed.
-2. Flash `debug-boot-aeskey.img` when in TWRP and photograph the screen; decode
-   the next panic or confirm execution gets past `NativeAES` startup and
-   AppleImage4 nonce-manager init.
-3. Use the panic text to fix the next fault, then continue
-   console-guided bring-up through the rest of `_kernel_bootstrap_thread`
-   (after `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,
-   `vm_free_delayed_pages`, `vm_pageout`), then toward `launchd`/userspace.
-4. Keep the 24 bpp text console for later bring-up instead of band probes.
+1. Both repositories are pushed (no AI attribution). The latest device commit
+   adds the read-only eMMC storage archive; firmware is unchanged since
+   `c87796e`.
+2. When the phone is in TWRP, flash only internal `boot` (`mmcblk0p62`) with
+   `debug-boot-emmc.img` (`bs=2048 count=31277`, readback sha256 check), do
+   not reboot automatically, and have the user reboot and photograph the
+   screen. Decode the `M11Q MMC:` lines (SDCC1 init, ADMA2/PIO, GPT
+   `userdata`, filesystem signature, SHNGROOT result) and the next panic.
+3. After the driver is observed on stock userdata, build the m11q SHNGROOT
+   userdata image (`./unixnu build userdata`) and get explicit approval plus
+   a verified `userdata` backup before writing internal `mmcblk0p78`.
+4. Then continue through the rest of `_kernel_bootstrap_thread` (after
+   `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,
+   `vm_free_delayed_pages`, `vm_pageout`), APFS root mount/sealed-root
+   handling, and toward `launchd`/userspace.
 5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
