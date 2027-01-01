@@ -238,4 +238,8 @@
   `7098f61512bef2203e5ed15a8d9dc7b1b78e5870d2dbf446f59004e9d3f61b19`)
   was host-verified (patched word at `__PLK_TEXT_EXEC` offset `0x19ee74c`,
   report sha matches); flashed via TWRP to internal `mmcblk0p62`
-  (`bs=2048 count=31277`, readback matched) 2027-01-01, awaits phone photo. iOS UI has not appeared.
+  (`bs=2048 count=31277`, readback matched) 2027-01-01. The phone photo shows
+`panic(cpu 0 caller 0xfffffff007953df0): "Failed to mount root device"
+@IOKitBSDInit.cpp:971`: AMFI passed and XNU reached `_IOFindBSDRoot`/`bsd_init`,
+where it times out because no block/root storage driver publishes an `IOMedia`
+root volume. iOS UI has not appeared.

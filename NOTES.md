@@ -346,3 +346,15 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   offset `0x19ee74c`, report sha matches); flashed via TWRP to internal
   `mmcblk0p62` (`bs=2048 count=31277`, readback matched) 2027-01-01, awaits
   phone photo.
+- Flashing `debug-boot-amfipmgr.img` via TWRP (internal `mmcblk0p62`,
+  readback matched) cleared the `AMFI: No PMGR?` panic. The phone photo
+  (`f3ed85dc...jpeg`, double-printed console) shows a stackshot footer and
+  `panic(cpu 0 caller 0xfffffff007953df0): "Failed to mount root device"
+  @IOKitBSDInit.cpp:971`. The caller matches the return site after the
+  `bl _panic` at `0xfffffff007953dec` inside `_IOFindBSDRoot`
+  (`0xfffffff0079531a0..0xfffffff007953ea4`), which waits for an `IOMedia`
+  root device and panics after `ROOTDEVICETIMEOUT`/10 mount attempts because
+  no storage or root-volume driver is present yet. AMFI passed and the
+  kernel now reaches `bsd_init` root-device lookup; the next milestone is a
+  read-only eMMC/SDHCI block device for SDCC1 (`sdhci@7824900`) that exposes
+  the userdata SHNGROOT windows (OS/SystemOS) so APFS can mount a root volume.
