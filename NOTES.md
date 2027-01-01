@@ -285,5 +285,36 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   payload sha `6780c2f1db176ee802802d7831b42964b54f3aa0b8b9a9be8f28e86c266bb4b7`,
   kernel sha `f6d6cdd33af6dc2c50fd1afb24ddc923d316b11fdf3ce59988349e9fb8bd3797`)
   has all six native branches targeting valid IOCrypto starts and no stale
-  `0x4a80xxx` targets, and awaits a TWRP flash. iOS UI has not appeared; no
-  boot claim is made beyond the observed band photos and console photo.
+  `0x4a80xxx` targets. Flashing it from TWRP (internal `mmcblk0p62`, readback
+  matched) cleared the undefined-instruction panic; the next on-phone panic is
+  `panic(cpu 1 caller 0xfffffff0046ef62c): "performAES: 0xe00002c7"`. The
+  caller is `com.apple.security.AppleImage4`'s `performAES` wrapper
+  (`0x46ef3e0`), called from its nonce-manager init loop (`0x46ed9ec` over 11
+  domain entries in the table at candidate `0xfffffff005caef20`); every entry
+  stores key selector `0x8a4` at `+56`. The wrapper passes
+  `IOAESKeyData{bits=128, bytes=0, selector=0x8a4}`, zero IV,
+  `IOAESEncrypt`, 16 bytes, offsets/callback zero through vtable slot `+0x550`
+  of the service returned by `waitForMatchingService("IOAESAccelerator")`.
+  That service is UniXNU's `NativeAES` subclass (registered by
+  `native-aes-personality.patch`, matched because `kIOProviderClassKey`
+  matches subclasses); its `performAES` returned `kIOReturnUnsupported`
+  (`0xe00002c7`) for any nonzero selector. iOS UI has not appeared; no boot
+  claim is made beyond the observed band photos and console photo.
+- `drivers/SoftwareAES/NativeAES.cpp` (pinned UniXNU submodule; the build tree
+  symlinks it) now accepts selector `0x8a4` in `isKeySupported` and in
+  `NativeAES::performAES(IOMemoryDescriptor*,...)`: it substitutes a fixed
+  128-bit software key (ASCII `m11q-img4-aeskey`) for that hardware key slot,
+  keeping selector 0 raw-key behavior and returning `kIOReturnUnsupported`
+  for every other nonzero selector (including the KAT's `2001`). A KAT check
+  for selector `0x8a4` verifies AES-128-CBC of 16 zero bytes with zero IV =
+  `414be3fb5a4da84b4c999a249f5bc403`. The rebuilt DEBUG image
+  `debug-boot-aeskey.img` (sha256
+  `e1cbd04ee4eb0d4ada219ed57f6b3262152d5372532ada30989f55bb90dc5883`,
+  64,055,296 bytes; payload sha
+  `99a2c350fe1b02f1f41b80efd8b5cbb291e8be1dbb6a79290eb13d705e7a5fe7`,
+  kernel sha `25e2cc8780b81a4765ba04534968d5643e4fe58bbcafc01ab80feb347f99986f`)
+  has `NativeAES::isKeySupported` true for `0` and `0x8a4`, the new
+  `performAES` at `0xfffffff00799e5e0` (vtable slot `0xfffffff0071fa6e8`),
+  and awaits a TWRP flash. The local source change lives in the UniXNU
+  checkout; no `aes-interface-audit.json` is present so the recorded `.S`
+  bindings are still used.

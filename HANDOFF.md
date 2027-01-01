@@ -153,16 +153,39 @@
   payload sha `6780c2f1db176ee802802d7831b42964b54f3aa0b8b9a9be8f28e86c266bb4b7`,
   kernel sha `f6d6cdd33af6dc2c50fd1afb24ddc923d316b11fdf3ce59988349e9fb8bd3797`)
   has all six native branches into the IOCrypto module landing on valid function
-  starts and no stale `0x4a80xxx` targets; it awaits a TWRP flash. iOS UI has not
-  appeared.
+  starts and no stale `0x4a80xxx` targets. Flashing it from TWRP (internal
+  `mmcblk0p62`, readback matched) cleared the undefined-instruction panic; the
+  phone now shows `panic(cpu 1 caller 0xfffffff0046ef62c): "performAES:
+  0xe00002c7"`. The caller is AppleImage4's `performAES` wrapper (`0x46ef3e0`)
+  in its nonce-manager init loop (`0x46ed9ec`, 11 domain entries at candidate
+  `0xfffffff005caef20`, each with key selector `0x8a4` at `+56`). The wrapper
+  calls vtable slot `+0x550` of the `IOAESAccelerator` service with
+  `IOAESKeyData{bits=128, bytes=0, selector=0x8a4}`, zero IV, `IOAESEncrypt`,
+  16 bytes; the matched service is UniXNU `NativeAES`, which returned
+  `kIOReturnUnsupported` for any nonzero selector.
+- `drivers/SoftwareAES/NativeAES.cpp` in the local pinned UniXNU checkout now
+  accepts selector `0x8a4` (`isKeySupported` and `performAES`) using a fixed
+  128-bit software key (ASCII `m11q-img4-aeskey`); selector 0 raw keys are
+  unchanged and all other nonzero selectors (including the KAT's `2001`) still
+  return `kIOReturnUnsupported`. The KAT also runs AES-128-CBC of 16 zero bytes
+  with selector `0x8a4` and checks `414be3fb5a4da84b4c999a249f5bc403`. Rebuilt
+  DEBUG image `debug-boot-aeskey.img` (sha256
+  `e1cbd04ee4eb0d4ada219ed57f6b3262152d5372532ada30989f55bb90dc5883`,
+  64,055,296 bytes; payload sha
+  `99a2c350fe1b02f1f41b80efd8b5cbb291e8be1dbb6a79290eb13d705e7a5fe7`,
+  kernel sha `25e2cc8780b81a4765ba04534968d5643e4fe58bbcafc01ab80feb347f99986f`)
+  was verified on the host (`isKeySupported(0)`/`(0x8a4)` true,
+  `performAES` at `0xfffffff00799e5e0`, vtable slot
+  `0xfffffff0071fa6e8`) and awaits a TWRP flash. iOS UI has not appeared.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The `uefi-m11q` commit
    `c87796e` keeps the MuPatch bytes CRLF so plain `git apply` succeeds against
    the CRLF `Mu_Basecore` feed.
-2. Flash `debug-boot-aesfix.img` when in TWRP and photograph the screen; decode
-   the next panic or confirm execution gets past `NativeAES` startup.
+2. Flash `debug-boot-aeskey.img` when in TWRP and photograph the screen; decode
+   the next panic or confirm execution gets past `NativeAES` startup and
+   AppleImage4 nonce-manager init.
 3. Use the panic text to fix the next fault, then continue
    console-guided bring-up through the rest of `_kernel_bootstrap_thread`
    (after `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,
