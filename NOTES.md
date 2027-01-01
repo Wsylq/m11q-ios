@@ -409,9 +409,26 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   `data_ramdisk_sha256` and `trust_cache_sha256` are null. The kernel image
   contains `_m11q_mmc_open_window`, `_m11q_mmc_read_raw`, the guarded
   `NativeRamBlock` personality and the `M11Q MMC:` strings.
-- This image has not been flashed yet. On stock Android userdata the expected
-  first observation is the `M11Q MMC:` init/GPT/signature log followed by no
-  SHNGROOT window and the existing root mount panic; mounting an actual root
-  volume needs a SHNGROOT userdata image built and flashed only after explicit
-  approval and a verified `userdata` backup (internal `mmcblk0p78`, never the
-  microSD or EFS).
+- The clean image was flashed via TWRP to internal `mmcblk0p62` on 2027-01-01
+  (readback matched) and the phone photo shows the same root mount panic
+  `@IOKitBSDInit.cpp:971`; in the rebuilt kernel `_IOFindBSDRoot` shifted by
+  `0x8000` and the panic return address is `0xfffffff00795bdf0` after
+  `bl _panic` at `0xfffffff00795bdec`. The earlier `M11Q MMC:` lines had
+  scrolled off the console.
+- A temporary diagnostic build `debug-boot-emmc-diag.img` (sha256
+  `b117b2644d8e9f12d86504851658c6786b78ee4600e1ff7c0c50660ead8e0c82`;
+  payload sha `cf153a9d...`, kernel sha `6c06ab1d...`) panicked on the
+  missing SHNGROOT header so the status stayed on screen after the
+  panic-string repeat. It was flashed via TWRP to internal `mmcblk0p62`
+  (readback matched) and the phone photo shows
+  `M11Q MMC DIAG part=0xb41800 nsect=110340056 fs=F2FS dma=1 magic=00000000
+  @m11q_emmc.c:666` at caller `0xfffffff0079ab9f0` inside
+  `_m11q_mmc_open_window`. This confirms on hardware: SDCC1 card init and
+  50 MHz 8-bit high-speed mode, ADMA2 reads, GPT `userdata` at sector
+  `0xb41800` with 110,340,056 sectors (about 52.6 GiB), F2FS signature on the
+  stock Android partition, and no SHNGROOT header (`magic=00000000`). The
+  temporary diagnostic panic was removed and the committed clean source was
+  restored.
+- Mounting an actual root volume needs a SHNGROOT userdata image built and
+  flashed only after explicit approval and a verified internal `userdata`
+  (`mmcblk0p78`) backup; never the microSD or EFS.

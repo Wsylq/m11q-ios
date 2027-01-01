@@ -196,7 +196,7 @@ evidence = [
 
 [[area]]
 id = "storage"
-status = "host-verified"
+status = "device-verified"
 components = ["ArmDTPlatform"]
 paths = [
   "dts/m11q.dts",
@@ -234,18 +234,18 @@ findings = [
   "package/NativeRamBlock.cpp exposes SHNGROOT OS and SystemOS windows as read-only IOMedia volumes and rejects writes with kIOReturnNotWritable; package/m11q_ramblock_weak.c supplies weak defaults for the six optional native_ufs_store_* hooks so the weak imports link while the persistence overlay stays inactive.",
   "package/storage-bindings.json binds the pinned prelinked kernel (7098f615...) and the 190-slot IOBlockStorageDevice vtable at candidate 0xfffffff005c73f50 with 176 kernel-bound slots; scripts/build-m11q-storage.py binds the 11 IOStorageFamily imports.",
   "The 2027-01-01 DEBUG build at device commit f6a82bd produced debug-boot-emmc.img (64,055,296 bytes, sha256 2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078), payload sha256 bfbff0f78abd35b25328566bdda0e96aac56f2e209cece411f6aa6f2ef8767e5, kernel sha256 f3b50802ea219d4b8f9f44244636fe327b5a87d53378d12106b4f7eff7e5a84c and ADT sha256 7d1390532de4a48363dfc972ed6f021444b4c286019b7afeef8dcc81f2e46e63; the payload contains /chosen/root-matching for UUID DADD93F8-DBBF-4B17-A1DF-0F11E64172F7 and no RAM disk memory-map entry.",
+  "Flashing debug-boot-emmc.img from TWRP to internal mmcblk0p62 (readback matched) still reached the root mount panic (caller 0xfffffff00795bdf0 after the kernel layout shift). A temporary diagnostic build debug-boot-emmc-diag.img (sha256 b117b2644d8e9f12d86504851658c6786b78ee4600e1ff7c0c50660ead8e0c82), flashed the same way with readback matched, panicked on the missing SHNGROOT header and showed M11Q MMC DIAG part=0xb41800 nsect=110340056 fs=F2FS dma=1 magic=00000000 at caller 0xfffffff0079ab9f0 in _m11q_mmc_open_window; the temporary diagnostic panic was removed afterward.",
 ]
 completion = [
   "A read-only eMMC driver enumerates sdhci@7824900 and the userdata GPT window without touching mmcblk1.",
   "No code path writes any partition outside userdata after a verified backup.",
 ]
 limits = [
-  "The storage archive is host-verified but debug-boot-emmc.img has not been flashed or observed on the phone.",
-  "On stock Android userdata the SHNGROOT windows are absent, so the first hardware observation is expected to end at the root mount panic.",
+  "The read-only path is device-verified on stock Android userdata (F2FS, ADMA2, GPT userdata at 0xb41800); SHNGROOT windows are absent there, so OS/SystemOS IOMedia publication and APFS root mount are still unverified.",
   "No write path exists; Data seed/persistence and mounted APFS root are not implemented.",
 ]
 next_action = [
-  "Flash debug-boot-emmc.img to internal boot when in TWRP, photograph the M11Q MMC: logs, then build a SHNGROOT userdata image after explicit approval and a verified backup.",
+  "Build a SHNGROOT userdata image with the OS window, get explicit approval and a verified internal userdata backup, then flash it to test the NativeRamBlock OS window and APFS root mount.",
 ]
 evidence = [
   { kind = "source", reference = "board.toml", result = "userdata GPT window derived from the live m11q GPT, explicit archive plan and root_match_volume_uuid." },
@@ -255,6 +255,7 @@ evidence = [
   { kind = "source", reference = "scripts/build-m11q-storage.py", result = "Compiles, binds and archives libRamBlock.a with 11 IOStorageFamily imports and 176 kernel-bound slots." },
   { kind = "source", reference = "package/storage-bindings.json", result = "Pinned 190-slot IOBlockStorageDevice vtable bindings for the m11q kernelcache." },
   { kind = "host", reference = "scripts/build-m11q-storage.py", command = "UNIXNU_TOOLCHAIN=/opt/unixnu-linux JOBS=16 UNIXNU_UNIQUE_CHIP_ID=<local-test-seed> scripts/package.sh --os ios-16.7.16-20H392 --uefi ../uefi-m11q --target DEBUG --no-deps", revision = "f6a82bd6789f7ed1e24aa171f526d64b43e92103", result = "Integrated DEBUG build completed; archive-09-build-m11q-storage.log bound 11 IOStorageFamily imports and 176 kernel-bound slots, kernel symbols include m11q_mmc_open_window/m11q_mmc_read_raw/NativeRamBlock, payload contains /chosen/root-matching and all reported hashes were verified on the host." },
+  { kind = "device", reference = "HANDOFF.md", command = "adb push debug-boot-emmc-diag.img /tmp && adb shell dd if=/tmp/debug-boot-emmc-diag.img of=/dev/block/mmcblk0p62 bs=2048 count=31277 && adb shell dd if=/dev/block/mmcblk0p62 of=/tmp/boot-readback-diag.img bs=2048 count=31277 && adb shell sha256sum /tmp/boot-readback-diag.img", revision = "f6a82bd6789f7ed1e24aa171f526d64b43e92103", result = "Phone photo after reboot shows M11Q MMC DIAG part=0xb41800 nsect=110340056 fs=F2FS dma=1 magic=00000000 at caller 0xfffffff0079ab9f0 in _m11q_mmc_open_window, and TWRP readback sha256 matched the pushed image." },
 ]
 
 [[area]]
@@ -523,7 +524,7 @@ findings = [
   "NativeAES in the local pinned UniXNU checkout (drivers/SoftwareAES/NativeAES.cpp) now accepts selector 0x8a4 in isKeySupported and performAES with a fixed 128-bit software key (m11q-img4-aeskey), keeping selector 0 raw keys and kIOReturnUnsupported for all other nonzero selectors; the KAT checks AES-128-CBC of 16 zero bytes with selector 0x8a4 = 414be3fb5a4da84b4c999a249f5bc403. Rebuilt DEBUG image debug-boot-aeskey.img (sha256 e1cbd04ee4eb0d4ada219ed57f6b3262152d5372532ada30989f55bb90dc5883, payload sha 99a2c350fe1b02f1f41b80efd8b5cbb291e8be1dbb6a79290eb13d705e7a5fe7, kernel sha 25e2cc8780b81a4765ba04534968d5643e4fe58bbcafc01ab80feb347f99986f) was host-verified; flashing it from TWRP (internal mmcblk0p62, readback matched) cleared the performAES panic and exposed panic(cpu 2 caller 0xfffffff0047176a0): \"AMFI: No PMGR?\" @ConfigurationSettings.cpp:152, where AppleMobileFileIntegrity guards its developer-mode setup on IOService ApplePMGRNub and on the booted-in-VM byte at 0xfffffff005cb67ad (zero in the pinned kernelcache).",
   "scripts/emit-prelink-m11q.py now also post-processes the prelinked candidate in device code: it checks the word at 0xfffffff0046fe74c is cbnz w8, 0xfffffff0046fe7d8 (0x35000468) and replaces it with b 0xfffffff0046fe7d8 (0x14000023), so AMFI follows its booted-in-VM path and skips the missing ApplePMGRNub lookup; the candidate report records the patch and its fresh candidate_sha256. Rebuilt DEBUG image debug-boot-amfipmgr.img (sha256 a1f533847317f6933ac1e9c919323f8cad4bfa732b22440a7c02d33f5f6e74b4, payload sha 80631a4ccf78a76e9cb2a94f91e2d5c6f216706df4c0dac8e8e8b912531b769b, kernel sha 7098f61512bef2203e5ed15a8d9dc7b1b78e5870d2dbf446f59004e9d3f61b19) was host-verified (patched word 0x14000023 at __PLK_TEXT_EXEC offset 0x19ee74c, kernel.json candidate_sha256 matches); flashed via TWRP to internal mmcblk0p62 (bs=2048 count=31277, readback matched) 2027-01-01; cleared the AMFI panic, and the phone photo shows panic(cpu 0 caller 0xfffffff007953df0): \"Failed to mount root device\" @IOKitBSDInit.cpp:971 in _IOFindBSDRoot, so bsd_init now waits for an IOMedia root device that no storage driver publishes yet.",
   "The package workflow uses macos-26 after the macos-26-intel attempt timed out in Homebrew tools; build-logs are uploaded on failure for diagnosis.",
-  "A read-only eMMC storage archive was added and host-verified on 2027-01-01 (device commit f6a82bd, CONFIG_XNU_NATIVE_RAM_BLOCK=y, 11 IOStorageFamily imports bound, 176 kernel-bound vtable slots, /chosen/root-matching for UUID DADD93F8-DBBF-4B17-A1DF-0F11E64172F7). Rebuilt DEBUG image debug-boot-emmc.img (sha256 2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078, payload sha bfbff0f78abd35b25328566bdda0e96aac56f2e209cece411f6aa6f2ef8767e5, kernel sha f3b50802ea219d4b8f9f44244636fe327b5a87d53378d12106b4f7eff7e5a84c) awaits a TWRP flash to observe the M11Q MMC: logs on the console.",
+  "A read-only eMMC storage archive was added and host-verified on 2027-01-01 (device commit f6a82bd, CONFIG_XNU_NATIVE_RAM_BLOCK=y, 11 IOStorageFamily imports bound, 176 kernel-bound vtable slots, /chosen/root-matching for UUID DADD93F8-DBBF-4B17-A1DF-0F11E64172F7). Rebuilt DEBUG image debug-boot-emmc.img (sha256 2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078, payload sha bfbff0f78abd35b25328566bdda0e96aac56f2e209cece411f6aa6f2ef8767e5, kernel sha f3b50802ea219d4b8f9f44244636fe327b5a87d53378d12106b4f7eff7e5a84c) was flashed from TWRP to internal boot (readback matched) and still reached the root mount panic. Diagnostic image debug-boot-emmc-diag.img (sha256 b117b2644d8e9f12d86504851658c6786b78ee4600e1ff7c0c50660ead8e0c82) was flashed the same way and showed M11Q MMC DIAG part=0xb41800 nsect=110340056 fs=F2FS dma=1 magic=00000000 at caller 0xfffffff0079ab9f0 in _m11q_mmc_open_window, confirming SDCC1 init, ADMA2 reads, GPT userdata and stock F2FS on the phone.",
 ]
 completion = [
   "The first hardware attempt captures serial logs and identifies the last successful boot stage.",

@@ -180,10 +180,21 @@
 
 ## Read-only eMMC storage milestone (2027-01-01)
 
-- Host-verified but not yet flashed: `debug-boot-emmc.img` (64,055,296 bytes,
-  sha256 `2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078`;
+- Device-verified on stock Android userdata: the clean image
+  `debug-boot-emmc.img` (64,055,296 bytes, sha256
+  `2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078`;
   payload `bfbff0f7...`, kernel `f3b50802...`, payload kernel `754b3365...`,
-  ADT `7d139053...`) at device commit `f6a82bd`.
+  ADT `7d139053...`) at device commit `f6a82bd` was flashed via TWRP to
+  internal `mmcblk0p62` (readback matched) and reached the same root mount
+  panic `@IOKitBSDInit.cpp:971` (caller `0xfffffff00795bdf0`).
+- Diagnostic image `debug-boot-emmc-diag.img` (sha256
+  `b117b2644d8e9f12d86504851658c6786b78ee4600e1ff7c0c50660ead8e0c82`)
+  panicked on the missing SHNGROOT header and the phone photo shows
+  `M11Q MMC DIAG part=0xb41800 nsect=110340056 fs=F2FS dma=1 magic=00000000`
+  at caller `0xfffffff0079ab9f0` in `_m11q_mmc_open_window`. This confirms
+  SDCC1 init, 8-bit high-speed 50 MHz, ADMA2 reads, GPT `userdata`, stock
+  F2FS signature, and no SHNGROOT header. The temporary diagnostic panic was
+  removed and clean source restored.
 - `CONFIG_XNU_NATIVE_RAM_BLOCK=y` selects `build/ram-block/libRamBlock.a`:
   `package/m11q_emmc.c` (read-only SDCC1 eMMC, GPT `userdata`, SHNGROOT
   windows, ADMA2/PIO, no write API), `package/NativeRamBlock.cpp` (OS and
@@ -194,29 +205,22 @@
 - `[payload.adt]` has `packed_data_ramdisk = false` and
   `root_match_volume_uuid = "DADD93F8-DBBF-4B17-A1DF-0F11E64172F7"`; the
   payload contains `/chosen/root-matching` and a memory-map with no RAM disk.
-- On stock Android userdata, expect `M11Q MMC:` init/GPT/signature logs then
-  no SHNGROOT window and the existing root mount panic. Mounting an actual
-  root volume requires a SHNGROOT userdata image, built and flashed only after
-  explicit approval and a verified `userdata` backup (internal `mmcblk0p78`,
-  never `mmcblk1*` or EFS).
+- Mounting an actual root volume requires a SHNGROOT userdata image, built
+  and flashed only after explicit approval and a verified `userdata` backup
+  (internal `mmcblk0p78`, never `mmcblk1*` or EFS).
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The latest device commit
-   adds the read-only eMMC storage archive; firmware is unchanged since
-   `c87796e`.
-2. When the phone is in TWRP, flash only internal `boot` (`mmcblk0p62`) with
-   `debug-boot-emmc.img` (`bs=2048 count=31277`, readback sha256 check), do
-   not reboot automatically, and have the user reboot and photograph the
-   screen. Decode the `M11Q MMC:` lines (SDCC1 init, ADMA2/PIO, GPT
-   `userdata`, filesystem signature, SHNGROOT result) and the next panic.
-3. After the driver is observed on stock userdata, build the m11q SHNGROOT
-   userdata image (`./unixnu build userdata`) and get explicit approval plus
-   a verified `userdata` backup before writing internal `mmcblk0p78`.
-4. Then continue through the rest of `_kernel_bootstrap_thread` (after
-   `serial_keyboard_init`: `vm_page_init_local_q`, `thread_bind`,
-   `vm_free_delayed_pages`, `vm_pageout`), APFS root mount/sealed-root
-   handling, and toward `launchd`/userspace.
+   records the device-verified read-only eMMC driver; firmware is unchanged
+   since `c87796e`.
+2. Build the m11q SHNGROOT userdata image (it needs an `OS` window and
+   optional `SystemOS` window from the iPhone10,3 16.7.16 20H392 IPSW).
+3. Get explicit approval and a verified backup of internal `userdata`
+   (`mmcblk0p78`) before writing that image through TWRP.
+4. Then test whether `NativeRamBlock` exposes the OS window and APFS mounts
+   the root volume; continue sealed-root handling and toward
+   `launchd`/userspace.
 5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
