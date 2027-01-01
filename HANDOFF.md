@@ -237,4 +237,5 @@
   kernel sha
   `7098f61512bef2203e5ed15a8d9dc7b1b78e5870d2dbf446f59004e9d3f61b19`)
   was host-verified (patched word at `__PLK_TEXT_EXEC` offset `0x19ee74c`,
-  report sha matches) and awaits a TWRP flash. iOS UI has not appeared.
+  report sha matches); flashed via TWRP to internal `mmcblk0p62`
+  (`bs=2048 count=31277`, readback matched) 2027-01-01, awaits phone photo. iOS UI has not appeared.
