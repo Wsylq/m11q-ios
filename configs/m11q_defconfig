@@ -26,6 +26,7 @@ CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
 # (720x1560) is not driven by XNU yet; the first milestone uses the firmware
 # framebuffer only.
 CONFIG_XNU_NATIVE_UFS=n
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
 CONFIG_XNU_NATIVE_ADRENO=n
 CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n
 CONFIG_XNU_ARMVIRT_PLATFORM=n

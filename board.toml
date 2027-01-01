@@ -29,6 +29,20 @@ lba_bytes = 4096
 defconfig = "m11q_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/msm8953.config", "os:configs/ios.config"]
 patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu/series"]
+# The arch defaults plus the m11q storage archive. The board list must be
+# explicit once it adds a script; component entries are required for the
+# selected build-stage components.
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "build-software-aes-bindings.py",
+  "build-mockfs-fixture.py",
+  "build-libpthread-kernel.py",
+  "build-m11q-storage.py",
+]
 
 [device_tree]
 source = "device:dts/m11q.dts"
@@ -89,7 +103,10 @@ chip_id = "152"
 # M11qBootMemoryDxe (0x10000000..0x7FFFFFFF). 1.5 GiB leaves margin for UEFI
 # allocations; change only with the memory map and first-boot log.
 owned_memory_size = "0x60000000"
-packed_data_ramdisk = true
+packed_data_ramdisk = false
+# OS APFS volume UUID of the same iPhone10,3 16.7.16 20H392 IPSW; iOS selects
+# the root IOMedia through /chosen/root-matching.
+root_match_volume_uuid = "DADD93F8-DBBF-4B17-A1DF-0F11E64172F7"
 unique_chip_id = "required"
 
 [bootimg]
