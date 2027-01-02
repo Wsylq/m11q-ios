@@ -221,14 +221,16 @@
    at `0x150000000`; manifest sha256 `6d7ac29a...`), built from the local
    iPhone10,3 16.7.16 20H392 IPSW and host-verified. It fits the 52.6 GiB
    `userdata` partition; not flashed yet.
-3. Get explicit approval and a verified backup of internal `userdata`
-   (`mmcblk0p78`) before writing that image through TWRP. Stream backups
-   and writes over adb (`exec-out`/`exec-in`) instead of storing multi-GiB
-   files in TWRP RAM; never write microSD or EFS.
-4. Then flash the userdata image together with the device-verified clean
-   `debug-boot-emmc.img` (sha256 `2c9f6c6b...`), and test whether
-   `NativeRamBlock` exposes the OS window and APFS mounts the root volume;
-   continue sealed-root handling and toward `launchd`/userspace.
+3. On 2027-01-02 the verified internal `userdata` backup was made while in
+   TWRP: `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
+   (5,262,438,528 bytes, compressed sha256 `eade5323...`; `gzip -t` passed,
+   decompressed 56,494,108,672 bytes, raw sha256 `9493357b...`). The
+   `userdata-root.img` was streamed to `mmcblk0p78` and the clean
+   `debug-boot-emmc.img` (`2c9f6c6b...`) to `mmcblk0p62`; both full readback
+   sha256 values matched. No reboot was issued; phone remains in TWRP.
+4. User reboots and photographs the console to see whether `NativeRamBlock`
+   exposes the OS/SystemOS windows and APFS mounts the root volume; continue
+   sealed-root handling and toward `launchd`/userspace.
 5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;

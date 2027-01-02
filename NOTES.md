@@ -441,7 +441,24 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   container `NXSB`) and `SystemOS` 2,743,074,816 bytes at `0x150000000`
   (sha256 `9cd738f3...`). The image fits the 56,494,108,672-byte userdata
   partition; manifest magic, row fields, header hash and full image hash were
-  verified on the host. It has not been flashed.
+  verified on the host.
+- On 2027-01-02 the phone was in TWRP (root, `R9ZN501D6BF`, recovery). `/data`
+  and `/sdcard` were unmounted and the full 56,494,108,672-byte internal
+  `userdata` partition was backed up over adb `exec-out` through `gzip -1` to
+  `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
+  (5,262,438,528 bytes, sha256
+  `eade532303e6ef5f0c4f95d60f795e1fb966b97dcef784208bed70df0a835a1f`).
+  `gzip -t` passed and decompression gave exactly 56,494,108,672 bytes with
+  raw sha256
+  `9493357be910241ffcfc79a178dc6d55c5ceaa214c9f5e8d8b90b040ff83368d`.
+  The physical microSD and EFS were not written.
+- The SHNGROOT `userdata-root.img` was streamed over adb `exec-in` to internal
+  `/dev/block/mmcblk0p78` (`dd bs=4096 count=2045952`, `sync`); full readback
+  sha256 matched `2c2aca3feb7585c91b80ec6b50cc1888ac9315f4c77d981566de5dd902eabefa`.
+  The clean `debug-boot-emmc.img` (`2c9f6c6b...`) was streamed over adb
+  `exec-in` to internal `/dev/block/mmcblk0p62` (`dd bs=2048 count=31277`,
+  `sync`); readback sha256 matched. No reboot was issued; the phone remains
+  in TWRP for the user to reboot and photograph the console.
 - Rebuilding clean `m11q_emmc.c` after removing the diagnostic panic gave a
   new image (`e45cf5ed...`); the payload/ADT differ from the device-verified
   clean image only in nondeterministic build metadata (kernel LC_UUID,
