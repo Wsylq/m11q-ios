@@ -15,7 +15,7 @@
 "device_class" = "d22ap"
 "chip_id" = 32789
 "board_id" = 6
-"fetch" = ["KernelCache", "DeviceTree", "StaticTrustCache"]
+"fetch" = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 
 ["kernel"]
 
