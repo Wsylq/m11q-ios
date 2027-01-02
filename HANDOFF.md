@@ -256,27 +256,65 @@
   same sha256, the ADT has the `TrustCache` memory-map entry, and the kernel
   still contains the `M11Q ROOT` string. Host `scripts/check-m11q.sh
   /root/m11q-ci/UniXNU` passed (5 components, 67 patches, 13 areas). This
-  image has not been flashed yet. iOS UI has not appeared.
+  image was then flashed from TWRP to internal `mmcblk0p62` with the full
+  readback sha256 matching; no reboot was issued. iOS UI has not appeared.
+
+## SystemOS union mount (2027-01-02)
+
+- The user rebooted with `debug-boot-trust.img`. The phone photo decodes to
+  `process failed to start ... exit reason namespace 6 subcode 0x1
+  description: Library not loaded: /usr/lib/libSystem.B.dylib`, tried paths
+  `no such file` and `no dyld cache`, referenced from `/sbin/launchd`. The
+  trust cache cleared the AMFI launchd refusal and the kernel reached dyld.
+  iOS 16 keeps `libSystem.B.dylib` only in the SystemOS cryptex dyld shared
+  cache, and the SystemOS `IOMedia` volume was never mounted or unioned
+  over `/`.
+- Implemented the unverified DEBUG SystemOS composition:
+  - `package/m11q_unverified_root.cpp`: reports root windows authorized and
+    resolves the SystemOS APFS volume by UUID
+    `96096B28-B6DC-4BC7-9D3A-2632A0FE53F1` through `IOService` matching;
+    compiled into `libRamBlock.a` by `scripts/build-m11q-storage.py`.
+  - `configs/m11q_defconfig`: `CONFIG_XNU_OWNER_CACHE_MOUNT=y`,
+    `CONFIG_XNU_OWNER_CACHE_UNVERIFIED=y`, `CONFIG_XNU_OWNER_CACHE_STARTUP=y`,
+    `CONFIG_XNU_OWNER_UNION_SYSTEMOS=y`, `CONFIG_XNU_OWNER_CRYPTEX_FILES=n`,
+    `CONFIG_XNU_OWNER_CACHE_VOLUME_UUID="96096B28-B6DC-4BC7-9D3A-2632A0FE53F1"`.
+  - `patches/unixnu/0001-unverified-systemos-mount.patch`: relaxes only the
+    UniXNU build-script guard for `XNU_OWNER_CACHE_UNVERIFIED=1`; the package
+    workflow applies it before packaging.
+  - `patches/xnu/offline-owner-systemos-mount.patch`: its mount-failure panic
+    now prints `SystemOS mount failed %d stage %d %s` (error, stage, device
+    path).
+- Local WSL2 DEBUG build produced `debug-boot-systemos.img` (64,055,296
+  bytes, sha256
+  `7005a18825574b8481947cf89fc5931ff72b3f13b2bb85acaa8ac0d0f92a256f`;
+  payload `3bdc1ba4...`, kernel `8a090f45...`, payload-kernel `2dabfbe7...`,
+  ADT `73d4ef6a...`; `payload.json` keeps `trust_cache_sha256` `2d97b2a4...`
+  and `kernel_args = "-v smp=1 debug=0x14e"`). Host checks confirmed the
+  kernel strings/symbols for the SystemOS mount and UUID, the archive
+  contains `m11q_unverified_root.o`, and `scripts/check-patches.py` (22
+  patches), `scripts/check-m11q.sh /root/m11q-ci/UniXNU` and
+  `porting-record.py check` passed. This image has not been flashed yet.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The latest device commits
-   are `871a817` ("Pin IPSW trust caches for the m11q payload") and `5b40588`
-   ("Build the trust cache bundle in the package workflow"); the record update
-   for the launchd finding and the new image follows.
+   are `871a817` ("Pin IPSW trust caches for the m11q payload"), `5b40588`
+   ("Build the trust cache bundle in the package workflow") and `f92b7eb`
+   (record update for the launchd finding); the SystemOS union build and
+   record update follow this commit.
 2. The phone currently has the SHNGROOT `userdata-root.img`
-   (`2c2aca3f...`) and `debug-boot-rootauth.img` (`f77d4364...`) flashed and is
-   on the launchd SIGKILL panic screen; it is not confirmed in TWRP. The
-   verified internal `userdata` backup is
+   (`2c2aca3f...`) and `debug-boot-trust.img` (`1874a1f0...`) flashed and is
+   on the dyld `Library not loaded: /usr/lib/libSystem.B.dylib` panic screen;
+   it is not confirmed in TWRP. The verified internal `userdata` backup is
    `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
    (`eade5323...`, raw `9493357b...`, 56,494,108,672 bytes). No microSD or EFS
    was written.
-3. When the user is in TWRP, flash `debug-boot-trust.img` (`1874a1f0...`) to
-   internal `mmcblk0p62` only (`adb exec-in`, `dd bs=2048 count=31277`,
+3. When the user is in TWRP, flash `debug-boot-systemos.img` (`7005a188...`)
+   to internal `mmcblk0p62` only (`adb exec-in`, `dd bs=2048 count=31277`,
    `sync`), verify the full readback sha256, issue no reboot, then have the
-   user reboot and photograph whether launchd starts or the next panic
-   appears. A later proper fix is owner-signed VerifiedRoot policies rather
-   than the debug bypass.
+   user reboot and photograph the next stage: either iOS/dyld progress or the
+   `SystemOS mount failed %d stage %d %s` diagnostic panic. A later proper fix
+   is owner-signed VerifiedRoot policies rather than the debug bypass.
 4. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;

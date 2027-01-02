@@ -30,3 +30,18 @@ CONFIG_XNU_NATIVE_RAM_BLOCK=y
 CONFIG_XNU_NATIVE_ADRENO=n
 CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n
 CONFIG_XNU_ARMVIRT_PLATFORM=n
+
+# iOS 16 keeps libSystem.B.dylib only in the SystemOS cryptex dyld shared
+# cache, so the SystemOS APFS volume (SHNGROOT window "SystemOS", 2,743,074,816
+# bytes) must be composed over the OS root before /sbin/launchd is exec'd.
+# This is the unverified DEBUG bring-up path from marble: the owner cache
+# mount/union is enabled through the build-script XNU_OWNER_CACHE_UNVERIFIED
+# guard and package/m11q_unverified_root.cpp resolves the SystemOS volume by
+# its APFS UUID without owner authentication. Do not enable for a verified
+# root image.
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_UNVERIFIED=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+CONFIG_XNU_OWNER_CRYPTEX_FILES=n
+CONFIG_XNU_OWNER_CACHE_VOLUME_UUID="96096B28-B6DC-4BC7-9D3A-2632A0FE53F1"

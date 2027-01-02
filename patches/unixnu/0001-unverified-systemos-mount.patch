@@ -1,0 +1,26 @@
+UniXNU host patch: allow the unverified DEBUG SystemOS mount.
+
+The offline SystemOS mount build guard requires real independent owner root
+enforcement. DEBUG m11q bring-up has no owner policy yet, so
+XNU_OWNER_CACHE_UNVERIFIED=1 (CONFIG_XNU_OWNER_CACHE_UNVERIFIED=y in the board
+defconfig) relaxes only that guard. It must be paired with
+package/m11q_unverified_root.cpp, which resolves the SystemOS APFS UUID
+without authentication. This is a development-only path and must not be used
+for a verified-root image.
+
+Apply to the pinned UniXNU checkout before packaging:
+
+  git -C UniXNU apply device/patches/unixnu/0001-unverified-systemos-mount.patch
+
+diff --git a/scripts/build-xnu-4k-baseline.sh b/scripts/build-xnu-4k-baseline.sh
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -386,7 +386,7 @@ if [ "$OWNER_CACHE_MOUNT" != 0 ] && [ "$OWNER_CACHE_MOUNT" != 1 ]; then
+   echo 'XNU_OWNER_CACHE_MOUNT must be 0 or 1' >&2
+   exit 1
+ fi
+-if [ "$OWNER_CACHE_MOUNT" = 1 ] && [ "$OWNER_ROOT_TRUST" != 1 ]; then
++if [ "$OWNER_CACHE_MOUNT" = 1 ] && [ "$OWNER_ROOT_TRUST" != 1 ] && [ "${XNU_OWNER_CACHE_UNVERIFIED:-0}" != 1 ]; then
+   echo 'The offline SystemOS mount requires real independent owner root enforcement' >&2
+   exit 1
+ fi

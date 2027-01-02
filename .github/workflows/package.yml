@@ -90,6 +90,12 @@ jobs:
         # lines without an error. That is how kpc_pc_capture went missing while
         # osfmk/arm64/kpc.c was present and compiled. Fail before the build.
         run: python3 device/scripts/check-patches.py
+      - name: UniXNU unverified SystemOS guard
+        # DEBUG bring-up has no owner policy; the board defconfig sets
+        # CONFIG_XNU_OWNER_CACHE_UNVERIFIED=y and this relaxes only the
+        # build-script guard so package/m11q_unverified_root.cpp can stand in
+        # for the owner lookup. A verified-root image must not use it.
+        run: git -C UniXNU apply "$GITHUB_WORKSPACE/device/patches/unixnu/0001-unverified-systemos-mount.patch"
       - name: trust cache bundle
         # Bundle the unchanged IPSW trust caches for kernel.macho.trustcache;
         # board.toml [payload] trust_cache_sha256 accepts only this bundle.

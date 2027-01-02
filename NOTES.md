@@ -581,3 +581,60 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   `debug-boot-trust.img` to internal `mmcblk0p62` when the user is in TWRP,
   verify the full readback, have the user reboot and photograph whether
   launchd starts or the next panic appears.
+
+## SystemOS union mount (2027-01-02)
+
+- `debug-boot-trust.img` was flashed from TWRP to internal `mmcblk0p62`
+  (`adb exec-in`, `dd bs=2048 count=31277`, `sync`) with the full readback
+  sha256 matching `1874a1f097d1d74e43277c53a3b0b3ca7e65ae7d89eb2e2d8eb870a0806352fa`;
+  no reboot was issued. The user rebooted and photographed the console.
+- The photo decodes to `process failed to start ... exit reason namespace 6
+  subcode 0x1 description: Library not loaded: /usr/lib/libSystem.B.dylib`,
+  with tried paths `no such file` and `no dyld cache`, referenced from
+  `/sbin/launchd`. The trust cache therefore cleared the AMFI launchd exec
+  refusal and the kernel reached dyld. On iOS 16 `libSystem.B.dylib` lives
+  only in the SystemOS cryptex dyld shared cache; `NativeRamBlock` publishes
+  the SystemOS SHNGROOT window (`96096B28-B6DC-4BC7-9D3A-2632A0FE53F1`) as an
+  `IOMedia` volume, but nothing mounted or unioned it over `/`.
+- Added the unverified DEBUG SystemOS composition modeled on marble:
+  `package/m11q_unverified_root.cpp` provides `native_verified_block_root_authorized`
+  (always 1) and `native_verified_block_volume_device` (finds the single
+  `IOMedia` whose `UUID` matches and returns its `/dev/` node), both weak-link
+  replacements for the owner policy; `scripts/build-m11q-storage.py` compiles
+  and archives it into `libRamBlock.a`; `configs/m11q_defconfig` enables
+  `CONFIG_XNU_OWNER_CACHE_MOUNT=y`, `CONFIG_XNU_OWNER_CACHE_UNVERIFIED=y`,
+  `CONFIG_XNU_OWNER_CACHE_STARTUP=y`, `CONFIG_XNU_OWNER_UNION_SYSTEMOS=y`,
+  `CONFIG_XNU_OWNER_CRYPTEX_FILES=n` and
+  `CONFIG_XNU_OWNER_CACHE_VOLUME_UUID="96096B28-B6DC-4BC7-9D3A-2632A0FE53F1"`.
+  `patches/unixnu/0001-unverified-systemos-mount.patch` relaxes only the
+  UniXNU build-script guard to accept `XNU_OWNER_CACHE_UNVERIFIED=1`, and the
+  package workflow applies it before packaging. The offline
+  `native_owner_cache_prepare()` in `patches/xnu/offline-owner-systemos-mount.patch`
+  mounts the SystemOS APFS volume read-only with `MNT_UNION` at `/` before
+  `/sbin/launchd`, verifies readonly/APFS/device/union and sets dyld flag 8;
+  its failure panic now includes error, stage and device path:
+  `SystemOS mount failed %d stage %d %s`.
+- Local WSL2 DEBUG build produced `debug-boot-systemos.img` (64,055,296 bytes,
+  sha256 `7005a18825574b8481947cf89fc5931ff72b3f13b2bb85acaa8ac0d0f92a256f`;
+  payload sha256
+  `3bdc1ba47842cae27392255cbc2822123b6dc9d1c1fdf8644e03b63f608a3aa0`;
+  kernel sha256
+  `8a090f4532ea970c6e311a33ce7c6dfa55186085e70b28d422fdbbcf79a8dac9`;
+  payload-kernel sha256
+  `2dabfbe7aae9e63f946f14706c35fc5ed80c65e348f96cba91d41502460e9502`;
+  ADT sha256
+  `73d4ef6adb7d31dc7706b276300724dbb2005723e6f73e2153608760866bef60`;
+  `trust_cache_sha256` in `payload.json` is still
+  `2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d`;
+  `kernel_args = "-v smp=1 debug=0x14e"`). Host checks confirm the kernel
+  contains `SystemOS mount failed %d stage %d %s`, the SystemOS UUID and
+  `native_verified_block_*` symbols, `m11q_unverified_root.o` (145,952 bytes)
+  is in `libRamBlock.a` (507,344 bytes), and the prelink AMFI skip branch
+  patch is still at `0xfffffff0046fe74c`; `scripts/check-patches.py` (22
+  patches), `scripts/check-m11q.sh /root/m11q-ci/UniXNU` and
+  `porting-record.py check` passed.
+- This image has not been flashed yet. When the user is in TWRP, flash
+  `debug-boot-systemos.img` to internal `mmcblk0p62` only, verify the full
+  readback sha256, issue no reboot, then have the user reboot and photograph
+  the next stage: either iOS/dyld progress or the
+  `SystemOS mount failed` diagnostic panic.

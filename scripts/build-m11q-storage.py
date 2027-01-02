@@ -182,21 +182,25 @@ def main():
     ram_src = KIT / "NativeRamBlock.cpp"
     emmc_src = KIT / "m11q_emmc.c"
     weak_src = KIT / "m11q_ramblock_weak.c"
-    for source in (ram_src, emmc_src, weak_src):
+    root_src = KIT / "m11q_unverified_root.cpp"
+    for source in (ram_src, emmc_src, weak_src, root_src):
         if not source.is_file():
             raise SystemExit(f"missing {source}")
 
     ram_obj = out / "NativeRamBlock.o"
     emmc_obj = out / "m11q_emmc.o"
     weak_obj = out / "m11q_ramblock_weak.o"
+    root_obj = out / "m11q_unverified_root.o"
     cpp_record, _ = compile_driver(CPP_RECORD, ram_src, ram_obj, [], True)
     compile_driver(C_RECORD, emmc_src, emmc_obj, [], False)
     compile_driver(C_RECORD, weak_src, weak_obj, [], False)
+    compile_driver(CPP_RECORD, root_src, root_obj, [], True)
 
     resolved = {}
     collect_bindings(ram_obj, "__ZTV14NativeRamBlock", bindings, resolved)
     collect_bindings(emmc_obj, None, bindings, resolved)
     collect_bindings(weak_obj, None, bindings, resolved)
+    collect_bindings(root_obj, None, bindings, resolved)
 
     assembly = out / "original-bindings.S"
     assembly.write_text("".join(f".globl {name}\n.set {name}, {address}\n"
@@ -208,7 +212,7 @@ def main():
 
     archive = out / "libRamBlock.a"
     archive.unlink(missing_ok=True)
-    run(["xcrun", "ar", "rcs", str(archive), str(ram_obj), str(emmc_obj), str(weak_obj), str(bindings_object)])
+    run(["xcrun", "ar", "rcs", str(archive), str(ram_obj), str(emmc_obj), str(weak_obj), str(root_obj), str(bindings_object)])
 
     print(f"m11q storage: {len(resolved)} IOStorageFamily imports bound, "
           f"{len(bindings['kernel_bound_slots'])} kernel-bound slots -> {archive}")
