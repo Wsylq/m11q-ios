@@ -465,6 +465,45 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   version timestamp, KCID and the 256-byte ADT `random-seed`), so the
   device-verified clean image remains
   `2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078`.
-- Mounting an actual root volume needs the SHNGROOT userdata image flashed
+- Mounting an actual root volume requires the SHNGROOT userdata image flashed
   only after explicit approval and a verified internal `userdata`
   (`mmcblk0p78`) backup; never the microSD or EFS.
+
+## Root mount and root authentication (2027-01-02)
+
+- The user rebooted the phone with the SHNGROOT `userdata-root.img`
+  (`2c2aca3f...`) and clean `debug-boot-emmc.img` (`2c9f6c6b...`) flashed and
+  photographed the console. The doubled-glyph photo decodes to
+  `panic(cpu 0 caller 0xfffffff0076c34fc): rootvp not authenticated after
+  mounting @bsd_init.c:1068`. The caller `0xfffffff0076c34fc` is the return
+  address after `bl _panic` at `0xfffffff0076c34f8` in `_bsd_init`
+  (`0xfffffff0076c2a60..0xfffffff0076c34fc`), and the panic string is at
+  `0xfffffff0070c609e`. This is device evidence that `NativeRamBlock`
+  published the OS window: `vfs_mountroot()`/`VFS_ROOT()` succeeded and
+  `FSIOC_KERNEL_ROOTAUTH` then returned nonzero because the restore OS volume
+  is not Apple-sealed or personalized. No serial log was captured; the photo
+  is the only phone evidence.
+- `patches/xnu/root-auth-bringup.patch` replaces that panic in
+  `bsd/kern/bsd_init.c` with
+  `printf("M11Q ROOT: unauthenticated root autherr=%d; continuing\n", autherr)`
+  for DEBUG bring-up only, and is appended to the profile XNU series. The
+  local WSL2 DEBUG build produced `debug-boot-rootauth.img` (64,055,296 bytes,
+  sha256 `f77d4364cea2bd16c003b4cdc833bf625de871012a1e725f3eb260887bd97200`;
+  payload sha256
+  `bb8db704810c45e8e128476a2ab72d77ce701b7914c57abe278aafd2cca3444c`;
+  kernel sha256
+  `2991dd76e1a89ba72c66b5e830bf7060f58b64c60b4a13b99a573201e791e5d5`;
+  payload-kernel sha256
+  `063e8fcd17115f067a487128f8beb9416b5c2e13fcbe27c72d999b55b4b92bde`;
+  ADT sha256
+  `7a00a54f17b877b8e25cab6bfc311f4114b7dbe587ed74a5146c410232c8a4e4`).
+  The kernel contains the `M11Q ROOT: unauthenticated root autherr=%d;
+  continuing` string; `payload.json` keeps `kernel_args = "-v smp=1
+  debug=0x14e"` and null ramdisk/trust-cache/GPU add-on hashes. Host
+  `scripts/check-m11q.sh /root/m11q-ci/UniXNU` passed (5 components, 67
+  patches, 13 structured areas). The image has not been flashed yet.
+- Next: flash `debug-boot-rootauth.img` to internal `mmcblk0p62` from TWRP
+  with readback hash verification, then have the user reboot and photograph
+  whether launchd starts or the next panic appears (possibly DEBUG
+  preemption/locking or dyld/SystemOS issues). A later proper fix is
+  owner-signed VerifiedRoot policy objects, not the debug bypass.

@@ -209,28 +209,45 @@
   and flashed only after explicit approval and a verified `userdata` backup
   (internal `mmcblk0p78`, never `mmcblk1*` or EFS).
 
+## Root mount and root-authentication bypass (2027-01-02)
+
+- The user rebooted the phone with the flashed SHNGROOT `userdata-root.img`
+  (`2c2aca3f...`) and clean `debug-boot-emmc.img` (`2c9f6c6b...`) and
+  photographed the console. The decoded panic is
+  `panic(cpu 0 caller 0xfffffff0076c34fc): rootvp not authenticated after
+  mounting @bsd_init.c:1068`: `_bsd_init` has already returned from
+  `vfs_mountroot()`/`VFS_ROOT()`, so `NativeRamBlock` published the OS root
+  window and APFS mounted it, but `FSIOC_KERNEL_ROOTAUTH` returned nonzero
+  because the restore volume is not Apple-sealed/personalized. The caller is
+  the return address after `bl _panic` at `0xfffffff0076c34f8` in
+  `_bsd_init` (`0xfffffff0076c2a60..0xfffffff0076c34fc`); the rootauth panic
+  string is at `0xfffffff0070c609e`.
+- Added `patches/xnu/root-auth-bringup.patch` (in profile XNU series) to
+  replace that panic with `printf("M11Q ROOT: unauthenticated root
+  autherr=%d; continuing\n", autherr);` for DEBUG bring-up. Local WSL2 build
+  produced `debug-boot-rootauth.img` (64,055,296 bytes, sha256
+  `f77d4364cea2bd16c003b4cdc833bf625de871012a1e725f3eb260887bd97200`;
+  payload `bb8db704...`, kernel `2991dd76...`, payload-kernel `063e8fcd...`,
+  ADT `7a00a54f...`), host-verified to contain the new string;
+  `scripts/check-m11q.sh /root/m11q-ci/UniXNU` passed (5 components, 67
+  patches). Not flashed yet.
+
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The latest device commit
-   records the device-verified read-only eMMC driver; firmware is unchanged
-   since `c87796e`.
-2. Host-built SHNGROOT userdata image is ready at
-   `F:/Porting-IOS/work/m11q-userdata/userdata-root.img` (8,380,219,392
-   bytes, sha256 `2c2aca3feb7585c91b80ec6b50cc1888ac9315f4c77d981566de5dd902eabefa`;
-   `OS` 5,635,081,728 bytes at `0x100000`, `SystemOS` 2,743,074,816 bytes
-   at `0x150000000`; manifest sha256 `6d7ac29a...`), built from the local
-   iPhone10,3 16.7.16 20H392 IPSW and host-verified. It fits the 52.6 GiB
-   `userdata` partition; not flashed yet.
-3. On 2027-01-02 the verified internal `userdata` backup was made while in
-   TWRP: `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
-   (5,262,438,528 bytes, compressed sha256 `eade5323...`; `gzip -t` passed,
-   decompressed 56,494,108,672 bytes, raw sha256 `9493357b...`). The
-   `userdata-root.img` was streamed to `mmcblk0p78` and the clean
-   `debug-boot-emmc.img` (`2c9f6c6b...`) to `mmcblk0p62`; both full readback
-   sha256 values matched. No reboot was issued; phone remains in TWRP.
-4. User reboots and photographs the console to see whether `NativeRamBlock`
-   exposes the OS/SystemOS windows and APFS mounts the root volume; continue
-   sealed-root handling and toward `launchd`/userspace.
+   records the SHNGROOT userdata flash and the rootauth bring-up bypass patch.
+2. The phone currently has the SHNGROOT `userdata-root.img`
+   (`2c2aca3f...`) and clean `debug-boot-emmc.img` (`2c9f6c6b...`) flashed;
+   the verified internal `userdata` backup is
+   `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
+   (`eade5323...`, raw `9493357b...`, 56,494,108,672 bytes). No microSD or EFS
+   was written.
+3. When the user is in TWRP, flash `debug-boot-rootauth.img`
+   (`f77d4364...`) to internal `mmcblk0p62` via `adb exec-in` and verify the
+   readback sha256; do not reboot.
+4. User reboots and photographs the console to see whether launchd starts or
+   what next panic appears after rootauth is bypassed. A later proper fix is
+   owner-signed VerifiedRoot policies rather than the debug bypass.
 5. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
