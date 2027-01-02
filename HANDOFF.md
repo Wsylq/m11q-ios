@@ -233,22 +233,50 @@
   patches). The image was flashed via TWRP to internal `mmcblk0p62`
   (`adb exec-in`, `dd bs=2048 count=31277`, `sync`) on 2027-01-02 and full
   readback sha256 matched `f77d4364...`; no reboot was issued.
+- The user rebooted with that image and photographed the console. The photo
+  decodes to `panic(cpu 3 caller ...): unexpected SIGKILL of launchd with
+  reason -- namespace 9 code 0x8 description none`: namespace 9 is
+  `OS_REASON_EXEC` and code 8 is `EXEC_EXIT_REASON_SECURITY_POLICY`, so the
+  boot passed the rootauth bypass and AMFI refused the launchd exec. The
+  previous payload had no trust cache (`trust_cache_sha256 = null`).
+- Bundled the unchanged version-2 IPSW trust caches (`StaticTrustCache`
+  first, then `Cryptex1,SystemTrustCache` and `Cryptex1,AppTrustCache`) with
+  `UniXNU/scripts/bundle-ipsw-trust.py` into `m11q-trust.bundle` (68,512
+  bytes, sha256
+  `2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d`, entries
+  `[2760, 61, 30]`, `modified: false`). `board.toml` pins the bundle in
+  `[payload] trust_cache_sha256`; the OS profile fetch list names the two
+  Cryptex caches; the package workflow builds and verifies the bundle and
+  passes `--trust-cache`.
+- Rebuilt DEBUG image `debug-boot-trust.img` (64,055,296 bytes, sha256
+  `1874a1f097d1d74e43277c53a3b0b3ca7e65ae7d89eb2e2d8eb870a0806352fa`;
+  payload `6ee5f178...`, kernel `616c6635...`, payload-kernel `fb34e5d1...`,
+  ADT `da82fe14...`). `payload.json` `trust_cache_sha256` matches the bundle,
+  the payload contains `EFI/UniXNU/Payloads/kernel.macho.trustcache` with the
+  same sha256, the ADT has the `TrustCache` memory-map entry, and the kernel
+  still contains the `M11Q ROOT` string. Host `scripts/check-m11q.sh
+  /root/m11q-ci/UniXNU` passed (5 components, 67 patches, 13 areas). This
+  image has not been flashed yet. iOS UI has not appeared.
 
 ## Immediate sequence
 
-1. Both repositories are pushed (no AI attribution). The latest device commit
-   records the SHNGROOT userdata flash, the rootauth bring-up bypass patch and
-   the verified flash of `debug-boot-rootauth.img`.
+1. Both repositories are pushed (no AI attribution). The latest device commits
+   are `871a817` ("Pin IPSW trust caches for the m11q payload") and `5b40588`
+   ("Build the trust cache bundle in the package workflow"); the record update
+   for the launchd finding and the new image follows.
 2. The phone currently has the SHNGROOT `userdata-root.img`
-   (`2c2aca3f...`) and `debug-boot-rootauth.img` (`f77d4364...`) flashed; the
+   (`2c2aca3f...`) and `debug-boot-rootauth.img` (`f77d4364...`) flashed and is
+   on the launchd SIGKILL panic screen; it is not confirmed in TWRP. The
    verified internal `userdata` backup is
    `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
    (`eade5323...`, raw `9493357b...`, 56,494,108,672 bytes). No microSD or EFS
    was written.
-3. The user reboots from TWRP and photographs the console to see whether
-   launchd starts or what next panic appears after rootauth is bypassed. A
-   later proper fix is owner-signed VerifiedRoot policies rather than the debug
-   bypass.
+3. When the user is in TWRP, flash `debug-boot-trust.img` (`1874a1f0...`) to
+   internal `mmcblk0p62` only (`adb exec-in`, `dd bs=2048 count=31277`,
+   `sync`), verify the full readback sha256, issue no reboot, then have the
+   user reboot and photograph whether launchd starts or the next panic
+   appears. A later proper fix is owner-signed VerifiedRoot policies rather
+   than the debug bypass.
 4. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;

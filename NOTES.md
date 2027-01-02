@@ -509,3 +509,75 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   panic appears (possibly DEBUG preemption/locking or dyld/SystemOS issues).
   A later proper fix is owner-signed VerifiedRoot policy objects, not the
   debug bypass.
+
+## Launchd exec and trust cache (2027-01-02)
+
+- The user rebooted with the flashed `debug-boot-rootauth.img` and
+  photographed the console. The photo decodes to
+  `panic(cpu 3 caller ...): unexpected SIGKILL of launchd with reason --
+  namespace 9 code 0x8 description none`, followed by `*** Stackshot
+  incomplete *** Bytes filled 2240 =` and the panic.apple.com footer. The
+  caller is inside `_psignal_internal`; `bsd/sys/reason.h` defines namespace
+  `9` as `OS_REASON_EXEC` and code `0x8` as
+  `EXEC_EXIT_REASON_SECURITY_POLICY`, and `bsd/kern/kern_exec.c`
+  `process_signature()` creates exactly this reason with no description when
+  `imgp->ip_mac_return != 0`. AMFI therefore refused the launchd exec.
+  `bsd/kern/kern_sig.c` deliberately panics when initproc (`launchd`) receives
+  SIGKILL, which is the observed panic.
+- The rootauth bypass worked: the boot passed `bsd_init` root authentication
+  and reached the launchd exec attempt. The refusal is the missing external
+  trust cache: the previous payload had `trust_cache_sha256 = null`. The
+  UniXNU device records (`vermeer-qusno1`, `sirius`) document the identical
+  launchd SIGKILL panic and attribute it to a payload built without a trust
+  cache; the fix is to bundle the unchanged IPSW trust caches with
+  `scripts/bundle-ipsw-trust.py` and pass the result through
+  `package.sh --trust-cache`, which embeds it as `kernel.macho.trustcache`.
+- From the local
+  `F:/Porting-IOS/ipsw/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw`
+  (build identity `d22ap`, Erase), the profile components `StaticTrustCache`,
+  `Cryptex1,SystemTrustCache` and `Cryptex1,AppTrustCache` resolve to IM4P
+  files whose payloads are exact version-2 trust modules:
+  `Firmware/087-86698-044.dmg.trustcache` (66,289 bytes IM4P, 66,264-byte
+  module, 2,760 entries, sha256
+  `63e01c03b31e1532a5581a24865490673f0b5c297b0199fe0095637c6100ef4b`),
+  `Firmware/087-86593-047.dmg.trustcache` (1,511 bytes IM4P, 1,488-byte
+  module, 61 entries, sha256
+  `9cc478fe3525e2683b5b9ea1eea0851eaebebdab21d206556233400e59d2e361`) and
+  `Firmware/087-86715-047.dmg.trustcache` (767 bytes IM4P, 744-byte module,
+  30 entries, sha256
+  `4e5fc21a171e7fc0e05698c83b9c080307e7cf57a3e88b09cfe0b4e135674067`).
+  Bundling them in that order with
+  `UniXNU/scripts/bundle-ipsw-trust.py` produced `m11q-trust.bundle` (68,512
+  bytes, bundle sha256
+  `2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d`,
+  entries `[2760, 61, 30]`, `modified: false`).
+- `board.toml` now pins that bundle in `[payload]
+  trust_cache_sha256 = ["2d97b2a4..."]`; the OS profile fetch list now also
+  names `Cryptex1,SystemTrustCache` and `Cryptex1,AppTrustCache`; and the
+  package workflow has a `trust cache bundle` step that fetches those three
+  components, runs `bundle-ipsw-trust.py`, verifies the pinned sha256 and
+  passes `--trust-cache` to `package.sh`.
+- Rebuilt DEBUG image with the rootauth bypass plus trust cache:
+  `debug-boot-trust.img` (64,055,296 bytes, sha256
+  `1874a1f097d1d74e43277c53a3b0b3ca7e65ae7d89eb2e2d8eb870a0806352fa`;
+  payload sha256
+  `6ee5f1783109e9b67a209bccd827b03959546764843ada32648f50f58ef7cd76`;
+  kernel sha256
+  `616c6635fe4c8454f658979003b44c48cc4607a6545b0483e33edf4ba9afcc71`;
+  payload-kernel sha256
+  `fb34e5d16c7722d18c28051b198275389b80a508578e581e9920305aa96814dd`;
+  ADT sha256
+  `da82fe14bd0585afceef8256e704d2fd5e972e6fdb238313f9e7b680f0cf01ae`;
+  `trust_cache_sha256` in `payload.json` is
+  `2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d`).
+  The payload FAT volume contains
+  `EFI/UniXNU/Payloads/kernel.macho.trustcache` (68,512 bytes; extracted sha256
+  matches the bundle) and the ADT contains the `TrustCache` memory-map entry.
+  The kernel still contains the `M11Q ROOT: unauthenticated root autherr=%d;
+  continuing` string. Host `scripts/check-m11q.sh /root/m11q-ci/UniXNU` passed
+  (5 components, 67 patches, 13 structured areas).
+- This image has not been flashed yet: the phone is still on the launchd
+  panic screen (not confirmed in TWRP). Next is to flash
+  `debug-boot-trust.img` to internal `mmcblk0p62` when the user is in TWRP,
+  verify the full readback, have the user reboot and photograph whether
+  launchd starts or the next panic appears.

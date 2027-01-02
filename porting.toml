@@ -4,7 +4,7 @@ schema_version = 1
 name = "m11q"
 soc = "MSM8953"
 os_profile = "ios-16.7.16-20H392"
-summary = "Samsung Galaxy M11 (SM-M115F), SDM450 / MSM8953, 8x Cortex-A53 / ARMv8.0. Format 2 device repository targeting the unmodified iPhone X (iPhone10,3) iOS 16.7.16 image; local Linux packaging and the GitHub macOS package workflow build Mu-m11q.img and host checks pass, but no UEFI/XNU image has booted on hardware."
+summary = "Samsung Galaxy M11 (SM-M115F), SDM450 / MSM8953, 8x Cortex-A53 / ARMv8.0. Format 2 device repository targeting the unmodified iPhone X (iPhone10,3) iOS 16.7.16 image. On the phone, DEBUG images boot UEFI/XNU, publish the SHNGROOT OS window and mount APFS as root; the rootauth bypass reached the launchd exec attempt, where AMFI killed launchd with EXEC_EXIT_REASON_SECURITY_POLICY because the payload lacked a trust cache. A rebuilt image with the unchanged IPSW trust caches awaits a TWRP flash; iOS UI has not appeared."
 
 [[area]]
 id = "configuration"
@@ -41,6 +41,7 @@ findings = [
   "The iOS 16.7.16 XNU build needed device patches for clang 24 void-pointer kalloc typing, UIO stack-buffer alignment, vfs_getvfs_with_vfsops and the XnuPrelink sparse-index patch; scripts/emit-prelink-m11q.py registers the verified Libm literal pool after checking its bytes and ret/prologue boundaries.",
   "ArmCpu's unused GICv3-only helpers were removed so the GICv2 driver compiles cleanly with the pinned XNU headers under -Werror.",
   "The profile XNU series now also carries device:patches/xnu/root-auth-bringup.patch, which replaces the rootvp not authenticated panic at bsd_init.c:1068 with a diagnostic printf for the current DEBUG bring-up stage; after the user rebooted with the SHNGROOT userdata image, the phone photo confirmed APFS mounted the OS root before rootauth failed.",
+  "The payload trust cache is now the unchanged 20H392 version-2 bundle m11q-trust.bundle (StaticTrustCache 2,760 entries, Cryptex1,SystemTrustCache 61, Cryptex1,AppTrustCache 30; 68,512 bytes; sha256 2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d) produced by UniXNU scripts/bundle-ipsw-trust.py. board.toml [payload] trust_cache_sha256 pins it; the vendored OS profile fetch list now names both Cryptex trust caches; and .github/workflows/package.yml has a trust cache bundle step that fetches the three components, verifies the pinned sha256 and passes --trust-cache to package.sh.",
 ]
 completion = [
   "scripts/check-m11q.sh passes dtc, make-adt.py, defconfig, status, tree and porting-record checks in a UniXNU checkout.",
@@ -63,6 +64,7 @@ evidence = [
   { kind = "source", reference = "configs/m11q_defconfig", result = "Board defconfig with CONFIG_XNU_NATIVE_PAN=n and the eMMC/no-GPU switches." },
   { kind = "source", reference = ".github/workflows/package.yml", result = "Manual macOS packaging workflow using Wsylq/uefi-m11q and UNIXNU_UNIQUE_CHIP_ID." },
   { kind = "host", reference = "scripts/check-m11q.sh", command = "CHECK_OUT=/root/m11q-ci/m11q-check bash scripts/check-m11q.sh /root/m11q-ci/UniXNU", revision = "f4f29153f2a8156304d6b3f84c7387a53ae1da13", result = "All m11q host checks passed: dtc, make-adt.py, defconfig, 5-component status, tree, naming and porting-record." },
+  { kind = "host", reference = "scripts/check-m11q.sh", command = "bash scripts/check-m11q.sh /root/m11q-ci/UniXNU", revision = "871a817f1649b2da6c5482befb9fdb685147ac7f", result = "All m11q host checks passed after pinning the trust cache bundle: dtc, boot dtb, make-adt.py, defconfig, 5-component status with 67 patches, tree, naming and 13 structured areas." },
 ]
 
 [[area]]
@@ -94,6 +96,7 @@ findings = [
   "The integrated FD hash differs from the earlier standalone FD, so byte identity between those two artifacts is not claimed; both are vendor-free builds of m11qPkg.",
   "The GitHub package workflow run 52234095389 on commit 6a6ee57 also succeeded; extracting its boot kernel payload yields a 3,145,728-byte FD (sha256 401ff295be6cece02c077314ea6ef1a80baa4caeb0f43a911e7468c774f3b490) with _FVH at offset 40, distinct from the local test-seed FD hash from the different build environment.",
   "Mu_Basecore keeps CRLF source bytes, so uefi-m11q stores Resources/MuPatches as CRLF bytes with *.patch -text; LF-normalized patches fail plain git apply.",
+  "board.toml [payload] now pins the unchanged 20H392 trust-cache bundle (sha256 2d97b2a4...) used by DarwinBoot to pass kernel.macho.trustcache; the m11qPkg firmware sources and FD build are unchanged.",
 ]
 completion = [
   "CI builds uefi-m11q m11qPkg and package.sh produces Mu-m11q.img with a manifest.",
@@ -241,6 +244,7 @@ findings = [
   "The SHNGROOT userdata image was streamed with adb exec-in to internal /dev/block/mmcblk0p78 (dd bs=4096 count=2045952, sync) and full readback sha256 matched 2c2aca3feb7585c91b80ec6b50cc1888ac9315f4c77d981566de5dd902eabefa. The clean debug-boot-emmc.img (sha256 2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078) was streamed with adb exec-in to internal /dev/block/mmcblk0p62 (dd bs=2048 count=31277, sync) and readback sha256 matched. No reboot was issued; the phone remains in TWRP for the user to reboot and photograph the console.",
   "After the user rebooted with the SHNGROOT userdata image and clean boot image, the phone photo shows panic(cpu 0 caller 0xfffffff0076c34fc): rootvp not authenticated after mounting @bsd_init.c:1068. The caller is the return address after bl _panic in _bsd_init (0xfffffff0076c34f8), so vfs_mountroot()/VFS_ROOT() succeeded: NativeRamBlock published the OS IOMedia window and APFS mounted it as root, then FSIOC_KERNEL_ROOTAUTH returned nonzero because the restore OS volume is not Apple-sealed/personalized.",
   "patches/xnu/root-auth-bringup.patch replaces the rootauth panic with printf(\"M11Q ROOT: unauthenticated root autherr=%d; continuing\\n\", autherr) for DEBUG bring-up and is in the profile XNU series. Local WSL2 build produced debug-boot-rootauth.img (64,055,296 bytes, sha256 f77d4364cea2bd16c003b4cdc833bf625de871012a1e725f3eb260887bd97200; payload sha bb8db704810c45e8e128476a2ab72d77ce701b7914c57abe278aafd2cca3444c; kernel sha 2991dd76e1a89ba72c66b5e830bf7060f58b64c60b4a13b99a573201e791e5d5; payload-kernel sha 063e8fcd17115f067a487128f8beb9416b5c2e13fcbe27c72d999b55b4b92bde; ADT sha 7a00a54f17b877b8e25cab6bfc311f4114b7dbe587ed74a5146c410232c8a4e4), host-verified to contain the new string, then flashed via TWRP to internal mmcblk0p62 (dd bs=2048 count=31277, sync) with readback sha256 matching; no reboot issued.",
+  "After the user rebooted with debug-boot-rootauth.img, the phone photo shows panic(cpu 3 caller ...): unexpected SIGKILL of launchd with reason -- namespace 9 code 0x8 description none. Namespace 9 is OS_REASON_EXEC and code 8 is EXEC_EXIT_REASON_SECURITY_POLICY, so the boot passed rootauth and AMFI refused the launchd exec; the previous payload had trust_cache_sha256 = null. The trust-cache rebuild debug-boot-trust.img (64,055,296 bytes, sha256 1874a1f097d1d74e43277c53a3b0b3ca7e65ae7d89eb2e2d8eb870a0806352fa; payload sha 6ee5f1783109e9b67a209bccd827b03959546764843ada32648f50f58ef7cd76; kernel sha 616c6635fe4c8454f658979003b44c48cc4607a6545b0483e33edf4ba9afcc71; payload-kernel sha fb34e5d16c7722d18c28051b198275389b80a508578e581e9920305aa96814dd; ADT sha da82fe14bd0585afceef8256e704d2fd5e972e6fdb238313f9e7b680f0cf01ae) has trust_cache_sha256 2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d in payload.json, contains EFI/UniXNU/Payloads/kernel.macho.trustcache, and its ADT has the TrustCache mapping; it awaits a TWRP flash.",
 ]
 completion = [
   "A read-only eMMC driver enumerates sdhci@7824900 and the userdata GPT window without touching mmcblk1.",
@@ -248,11 +252,11 @@ completion = [
   "NativeRamBlock publishes the SHNGROOT OS window as IOMedia and APFS mounts it as root on the phone.",
 ]
 limits = [
-  "OS window publication and APFS root mount are device-verified by the rootauth panic photo; root authentication itself fails because the restore OS volume is not sealed. The debug-boot-rootauth.img bypass was flashed with matching readback, but the resulting boot past rootauth is unverified pending a reboot/photo.",
+  "OS window publication, APFS root mount and reaching the launchd exec attempt are device-verified by phone photos. Root authentication fails because the restore OS volume is not sealed and the debug bypass stands in for VerifiedRoot; the launchd exec was refused by AMFI because the payload lacked a trust cache, so debug-boot-trust.img is built and awaits a TWRP flash, and launchd start is not yet verified.",
   "No write path exists; Data seed/persistence and release-grade root authentication (VerifiedRoot owner policies) are not implemented.",
 ]
 next_action = [
-  "Have the user reboot from TWRP and photograph the console to see whether launchd starts or the next panic appears after the rootauth bypass.",
+  "When the user is in TWRP, flash debug-boot-trust.img to internal mmcblk0p62, verify the full readback, and have the user reboot and photograph whether launchd starts or the next panic appears.",
 ]
 evidence = [
   { kind = "source", reference = "board.toml", result = "userdata GPT window derived from the live m11q GPT, explicit archive plan and root_match_volume_uuid." },
@@ -268,6 +272,8 @@ evidence = [
   { kind = "device", reference = "HANDOFF.md", command = "adb exec-out 'dd if=/dev/block/mmcblk0p78 bs=4096 count=13792507' | gzip -1 > userdata-stock-backup.img.gz && adb exec-in 'dd of=/dev/block/mmcblk0p78 bs=4096 count=2045952; sync' < userdata-root.img && adb exec-out 'dd if=/dev/block/mmcblk0p78 bs=4096 count=2045952' | sha256sum && adb exec-in 'dd of=/dev/block/mmcblk0p62 bs=2048 count=31277; sync' < debug-boot-emmc.img && adb exec-out 'dd if=/dev/block/mmcblk0p62 bs=2048 count=31277' | sha256sum", revision = "ee937167b6442a54b487c9bcd53ddf45c347836b", result = "TWRP backup gzip -t passed (raw 56,494,108,672 bytes, sha256 9493357b...); userdata readback matched 2c2aca3f... and boot readback matched 2c9f6c6b...; no reboot issued." },
   { kind = "device", reference = "HANDOFF.md", command = "User rebooted the phone with the flashed SHNGROOT userdata-root.img and clean debug-boot-emmc.img and photographed the console", revision = "ee937167b6442a54b487c9bcd53ddf45c347836b", result = "Phone photo shows panic(cpu 0 caller 0xfffffff0076c34fc): rootvp not authenticated after mounting @bsd_init.c:1068; NativeRamBlock published the OS IOMedia window and APFS mounted it as root before FSIOC_KERNEL_ROOTAUTH returned nonzero." },
   { kind = "device", reference = "NOTES.md", command = "adb exec-in 'dd of=/dev/block/mmcblk0p62 bs=2048 count=31277; sync' < debug-boot-rootauth.img && adb exec-out 'dd if=/dev/block/mmcblk0p62 bs=2048 count=31277' | sha256sum", revision = "10580834a733e1aa38ce25e6697f42d1f0dc1960", result = "TWRP flash to internal boot completed and full readback sha256 matched f77d4364cea2bd16c003b4cdc833bf625de871012a1e725f3eb260887bd97200; no reboot issued." },
+  { kind = "device", reference = "NOTES.md", command = "User rebooted the phone with the flashed debug-boot-rootauth.img and photographed the console", revision = "10580834a733e1aa38ce25e6697f42d1f0dc1960", result = "Phone photo shows panic(cpu 3 ...): unexpected SIGKILL of launchd with reason -- namespace 9 code 0x8 description none (OS_REASON_EXEC / EXEC_EXIT_REASON_SECURITY_POLICY), so the boot passed rootauth and AMFI refused the launchd exec." },
+  { kind = "host", reference = "NOTES.md", command = "UNIXNU_TOOLCHAIN=/opt/unixnu-linux JOBS=16 UNIXNU_UNIQUE_CHIP_ID=00000001 ./scripts/package.sh --os ios-16.7.16-20H392 --uefi ../uefi-m11q --target DEBUG --no-deps --trust-cache /root/m11q-ci/trust/m11q-trust.bundle", revision = "871a817f1649b2da6c5482befb9fdb685147ac7f", result = "Local WSL2 DEBUG build produced debug-boot-trust.img (64,055,296 bytes, sha256 1874a1f0...); payload 6ee5f178..., kernel 616c6635..., payload-kernel fb34e5d1..., ADT da82fe14...; payload.json trust_cache_sha256 is 2d97b2a4..., payload FAT contains kernel.macho.trustcache with matching sha256, ADT has TrustCache mapping; scripts/check-m11q.sh passed with 5 components, 67 patches and 13 areas." },
 ]
 
 [[area]]
@@ -295,6 +301,7 @@ findings = [
   "The 24 bpp text console renders kernel text on the phone (observed 2026-12-30): debug-boot-console.img showed an XNU paniclog tail ending in the panic.apple.com footer; the panic header scrolled off. patches/xnu/panic-string-repeat.patch repeats the panic string after the footer so the abort reason stays on screen.",
   "debug-boot-panic-repeat.img then showed panic(cpu 0 caller 0xfffffff0046e9f60): failed to get mix-n-match policy: 2; patches/xnu/dt-lockdown-after-vm-init.patch made SecureDTIsLockedDown() true after arm_vm_physmap_init.",
   "After that change the phone shows panic(cpu 0 caller 0xfffffff0073fae90): Undefined kernel instruction: pc=0xfffffff... instr=0 @sleh.c:950, reached via _fleh_synchronous -> _sleh_synchronous -> handle_uncategorized; the saved-state pc digits are unreadable in the photo, so the faulting instruction is not yet identified.",
+  "The rootauth bypass and trust-cache DEBUG images keep the 24 bpp console and panic-string repeat; the launchd SIGKILL reason was readable in the phone photo, and debug-boot-trust.img (sha256 1874a1f0...) is the current build awaiting a TWRP flash.",
 ]
 completion = [
   "SimpleFbDxe displays a stable GOP framebuffer on the panel, with the stride mismatch resolved.",
@@ -493,14 +500,14 @@ findings = [
   "The CI kernel field decompresses to 3,145,920 bytes (192-byte BootShim + FD) with the 4,727-byte DTB tail (sha256 575e9f7bf3387ade66dace71fa7d9c7b5bb7c9a0f919a7489bc22f2c182212fb) equal to the locally generated hardware.dtb; the CI payload FAT32 M11QESP holds unixnu.toml, 14,072-byte kernel.macho.adt and entry-probe-patched kernel.macho (56,565,760 bytes, sha256 e0170075b85e4943c658d58ee5f095c9c1b14ec9cd6ab7bc32fcdc3d9c75a5ba).",
   "CI and local artifacts differ in hashes and kernel size because the build environment and UNIXNU_UNIQUE_CHIP_ID seed differ; the CI manifest records the pre-entry-probe kernel.macho as 56,565,760 bytes sha256 a94da9690c9a455f58ad5cd54de5fc0dfdeec705a72222c7d9e9d9974caf99f5.",
   "An attempt on macos-26-intel ran for 3 hours and hit the workflow timeout in the Homebrew tools step because Homebrew no longer builds bottles for Intel macOS; the reference arm64 macos-26 runner is used instead.",
+  "The package workflow now builds m11q-trust.bundle from the profile IPSW fetch components before packaging, verifies its sha256 against board.toml [payload] trust_cache_sha256 and passes --trust-cache to package.sh, so CI artifacts embed kernel.macho.trustcache.",
 ]
 completion = [
   "The workflow completes and publishes Mu-m11q.img with package.manifest.json.",
   "Boot image tools accept the m11q geometry and payload size.",
 ]
 limits = [
-  "Host packaging is verified locally and in GitHub package run 52234095389, but no image has been booted on the phone.",
-  "Samsung ABL acceptance of the header v1 image with appended DTB is still an open risk; local artifacts are tied to a local test seed and CI artifacts to the repository secret, and neither must be flashed without verified backups and authorization.",
+  "Host packaging is verified locally and in GitHub package run 52234095389; hardware bring-up is tracked in the storage and diagnostics areas, and CI artifacts are tied to the repository secret and must not be flashed without verified backups and authorization.",
 ]
 next_action = [
   "Keep package.yml green on later commits, compare any new artifact with run 52234095389 and the local verified values, then prepare a boot-partition backup and restore plan before any hardware test.",
@@ -516,7 +523,7 @@ evidence = [
 id = "diagnostics"
 status = "planned"
 components = []
-paths = [".github/workflows/package.yml", "scripts/check-m11q.sh", "HANDOFF.md", "patches/xnu/undef-instr-diag.patch", "patches/xnu/root-auth-bringup.patch", "profiles/os/ios-16.7.16-20H392/patches/xnu/series"]
+paths = [".github/workflows/package.yml", "scripts/check-m11q.sh", "HANDOFF.md", "patches/xnu/undef-instr-diag.patch", "patches/xnu/root-auth-bringup.patch", "profiles/os/ios-16.7.16-20H392/patches/xnu/series", "profiles/os/ios-16.7.16-20H392/profile.toml"]
 inputs = [
   "The live m11q exposes a BLSP1 UART at 0x78af000, IRQ 107, for debug serial output.",
   "The workflow records package.log and UniXNU/out/m11q/*/m11q/logs/*.log on failure.",
@@ -538,6 +545,7 @@ findings = [
   "The package workflow uses macos-26 after the macos-26-intel attempt timed out in Homebrew tools; build-logs are uploaded on failure for diagnosis.",
   "A read-only eMMC storage archive was added and host-verified on 2027-01-01 (device commit f6a82bd, CONFIG_XNU_NATIVE_RAM_BLOCK=y, 11 IOStorageFamily imports bound, 176 kernel-bound vtable slots, /chosen/root-matching for UUID DADD93F8-DBBF-4B17-A1DF-0F11E64172F7). Rebuilt DEBUG image debug-boot-emmc.img (sha256 2c9f6c6b95223c6e9dd12884dbcabe94fc38659010e242a8647e501c6b03a078, payload sha bfbff0f78abd35b25328566bdda0e96aac56f2e209cece411f6aa6f2ef8767e5, kernel sha f3b50802ea219d4b8f9f44244636fe327b5a87d53378d12106b4f7eff7e5a84c) was flashed from TWRP to internal boot (readback matched) and still reached the root mount panic. Diagnostic image debug-boot-emmc-diag.img (sha256 b117b2644d8e9f12d86504851658c6786b78ee4600e1ff7c0c50660ead8e0c82) was flashed the same way and showed M11Q MMC DIAG part=0xb41800 nsect=110340056 fs=F2FS dma=1 magic=00000000 at caller 0xfffffff0079ab9f0 in _m11q_mmc_open_window, confirming SDCC1 init, ADMA2 reads, GPT userdata and stock F2FS on the phone.",
   "The 2027-01-02 phone photo after rebooting with the SHNGROOT userdata image decodes to panic(cpu 0 caller 0xfffffff0076c34fc): rootvp not authenticated after mounting @bsd_init.c:1068, proving the OS window and APFS root mount worked on hardware. patches/xnu/root-auth-bringup.patch turns that panic into a diagnostic printf for DEBUG bring-up; the rebuilt debug-boot-rootauth.img (sha256 f77d4364cea2bd16c003b4cdc833bf625de871012a1e725f3eb260887bd97200) was host-verified, flashed from TWRP to internal boot with matching readback, and awaits a reboot/photo.",
+  "The next phone photo after the rootauth flash decodes to panic(cpu 3 ...): unexpected SIGKILL of launchd with reason -- namespace 9 code 0x8 description none; namespace 9 is OS_REASON_EXEC and code 8 is EXEC_EXIT_REASON_SECURITY_POLICY, matching bsd/kern/kern_exec.c process_signature() when imgp->ip_mac_return != 0 and kern_sig.c's initproc SIGKILL panic. UniXNU device records attribute the same panic to a payload built without --trust-cache; the previous payload.json had trust_cache_sha256 = null. The unchanged 20H392 trust caches were bundled into m11q-trust.bundle (sha256 2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d, 68,512 bytes, entries 2760/61/30) and the rebuilt debug-boot-trust.img (sha256 1874a1f097d1d74e43277c53a3b0b3ca7e65ae7d89eb2e2d8eb870a0806352fa, payload sha 6ee5f1783109e9b67a209bccd827b03959546764843ada32648f50f58ef7cd76) embeds EFI/UniXNU/Payloads/kernel.macho.trustcache and the ADT TrustCache mapping; it awaits a TWRP flash.",
 ]
 completion = [
   "The first hardware attempt captures serial logs and identifies the last successful boot stage.",
@@ -546,7 +554,7 @@ limits = [
   "Serial cabling and UART test points on SM-M115F are unverified.",
 ]
 next_action = [
-  "When the user is in TWRP, flash debug-boot-rootauth.img to internal mmcblk0p62 and have the user reboot and photograph whether launchd starts or the next panic appears.",
+  "When the user is in TWRP, flash debug-boot-trust.img to internal mmcblk0p62, verify the full readback, and have the user reboot and photograph whether launchd starts or the next panic appears.",
 ]
 evidence = [
   { kind = "source", reference = "scripts/check-m11q.sh", result = "Offline host check script for dtc, ADT, status, tree and porting records." },
@@ -554,5 +562,7 @@ evidence = [
   { kind = "source", reference = "patches/xnu/undef-instr-diag.patch", result = "Prints saved pc/lr/sp/fp/instr/x0/x1/spsr on the undefined-instruction panic path." },
   { kind = "source", reference = "patches/xnu/root-auth-bringup.patch", result = "Replaces the root authentication panic with a diagnostic printf for DEBUG bring-up." },
   { kind = "source", reference = "profiles/os/ios-16.7.16-20H392/patches/xnu/series", result = "OS patch series including the m11q console, panic-repeat, dt-lockdown, undef-instr-diag and root-auth-bringup patches." },
+  { kind = "source", reference = "profiles/os/ios-16.7.16-20H392/profile.toml", result = "Vendored OS profile fetch list now names StaticTrustCache, Cryptex1,SystemTrustCache and Cryptex1,AppTrustCache for the trust bundle." },
   { kind = "source", reference = "scripts/emit-prelink-m11q.py", result = "Registers the verified Libm literal pool and patches the prelinked AMFI PMGR skip branch so AMFI uses its booted-in-VM path." },
+  { kind = "host", reference = "NOTES.md", command = "UNIXNU_TOOLCHAIN=/opt/unixnu-linux JOBS=16 UNIXNU_UNIQUE_CHIP_ID=00000001 ./scripts/package.sh --os ios-16.7.16-20H392 --uefi ../uefi-m11q --target DEBUG --no-deps --trust-cache /root/m11q-ci/trust/m11q-trust.bundle", revision = "871a817f1649b2da6c5482befb9fdb685147ac7f", result = "Local WSL2 DEBUG build produced debug-boot-trust.img (sha256 1874a1f0...); payload.json trust_cache_sha256 is 2d97b2a4..., payload FAT contains kernel.macho.trustcache and ADT contains TrustCache mapping; kernel still contains the M11Q ROOT string." },
 ]
