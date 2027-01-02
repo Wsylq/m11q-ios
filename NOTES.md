@@ -638,3 +638,47 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   readback sha256, issue no reboot, then have the user reboot and photograph
   the next stage: either iOS/dyld progress or the
   `SystemOS mount failed` diagnostic panic.
+
+## SystemOS union boot and vroot trace (2027-01-02)
+
+- `debug-boot-systemos.img` (`7005a188...`) was flashed from TWRP to internal
+  `mmcblk0p62` (`adb exec-in`, `dd bs=2048 count=31277`, `sync`) and the full
+  readback sha256 matched; no reboot was issued. The user rebooted and
+  photographed the console.
+- The photo shows `disk3s1` SystemOS APFS mounted requested by `init (pid 1)`,
+  the union mount completed without a `SystemOS mount failed` panic,
+  `nx_volume_group_update ... role 0 Not a System or data volume`, then
+  `load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development`
+  and `/sbin/launchd`, two `shared_region ... check_np ... vm_shared_region_start_address() failed`
+  lines, and then a kernel panic:
+  `panic(cpu 0 caller 0xfffffff007487c2c): vnode_rele_ext: vp ... usecount -ve : -1, v_tag = 0, v_type = 8, v_flag = 0x48001 @vfs_subr.c:2691`.
+  The caller is the return address after `bl _panic` inside
+  `vnode_rele_internal` (symbol at `0xfffffff0074878f0`), so the victim is a
+  VROOT vnode that was already reclaimed (`VBAD`, `v_tag 0`) with zero
+  usecount when released. Stackshot was incomplete.
+- The working `reference/unixnu-daisy-ios16` logs show the same two
+  `shared_region` lines as benign on first launchd exec, followed by a writable
+  HFSX `/private/var` mount and seed before launchd reaches `hello`. m11q's
+  `NativeRamBlock` exposes only read-only OS and SystemOS eMMC windows, so
+  there is no writable `/private/var` or Data volume in this image.
+- Added `patches/xnu/m11q-vroot-trace.patch` (appended to the iOS profile XNU
+  series) for the next DEBUG build: it keeps a 12-entry ring buffer of
+  VROOT/VBAD vnode releases, reclaims, SystemOS mount/root checks and
+  `checkdirs` transitions, dumps the ring immediately before the
+  `vnode_rele_internal` panic, prints owner pre/post/done and checkdirs states,
+  and tightens the union check to require `rootvnode != original_os_root` and
+  `mounted_root != original_os_root`.
+- Local WSL2 DEBUG build produced `debug-boot-vroot-trace.img` (64,055,296
+  bytes, sha256 `11388d04b3ed28a8b7f1e66c64abbf2163384cca3695f42dd80d8638c14e9a6e`;
+  payload sha256
+  `a3d4b2ebf764ac293a6c44f3c8e1d5e3cbb768910de5419aac2ad7232f296fc2`;
+  kernel sha256
+  `bfd37c9661ae4dad53a392a6f31c81ec582594af7465926a3c58649c6ab78282`;
+  payload-kernel sha256
+  `2cc9c173004c7736c89d549a51ec0e139d1d94d8b080ad896f9774a26a234f4c`;
+  ADT sha256
+  `cfaab043a77277ee2064d146c97eadb191530d20cf2d9d6498596ad1bba26a3b`;
+  `trust_cache_sha256` is still
+  `2d97b2a4e114c7303f5521814b8ae67bb85c66e4628fefbb13fe38a3fdba555d`;
+  `kernel_args = "-v smp=1 debug=0x14e"`). The kernel contains the
+  `M11QDBG` trace strings and symbols. This image has not been flashed yet.

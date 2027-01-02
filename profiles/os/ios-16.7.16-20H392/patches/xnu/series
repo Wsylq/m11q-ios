@@ -71,4 +71,5 @@ device:patches/xnu/panic-string-repeat.patch
 device:patches/xnu/dt-lockdown-after-vm-init.patch
 device:patches/xnu/undef-instr-diag.patch
 device:patches/xnu/root-auth-bringup.patch
+device:patches/xnu/m11q-vroot-trace.patch
 # omitted for 8796: zzz-boot-progress.patch

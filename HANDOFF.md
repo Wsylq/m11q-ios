@@ -295,26 +295,58 @@
   patches), `scripts/check-m11q.sh /root/m11q-ci/UniXNU` and
   `porting-record.py check` passed. This image has not been flashed yet.
 
+## SystemOS union boot and vroot trace (2027-01-02)
+
+- `debug-boot-systemos.img` (`7005a188...`) was flashed from TWRP to internal
+  `mmcblk0p62` (`adb exec-in`, `dd bs=2048 count=31277`, `sync`); the full
+  readback sha256 matched and no reboot was issued. After the user rebooted,
+  the console photo shows the SystemOS `disk3s1` APFS volume mounted requested
+  by `init (pid 1)`, the union completed without a `SystemOS mount failed`
+  panic, `nx_volume_group_update ... role 0 Not a System or data volume`, the
+  two `/sbin/launchd` load attempts, two `shared_region ... check_np ...
+  vm_shared_region_start_address() failed` lines, and then
+  `panic(cpu 0 caller 0xfffffff007487c2c): vnode_rele_ext: vp ... usecount -ve
+  : -1, v_tag = 0, v_type = 8, v_flag = 0x48001 @vfs_subr.c:2691`.
+- The caller is the return after `bl _panic` in `vnode_rele_internal`
+  (`0xfffffff0074878f0`); the victim is a VROOT vnode already reclaimed
+  (`VBAD`, `v_tag 0`) with zero usecount when released. Stackshot was
+  incomplete. The working `reference/unixnu-daisy-ios16` logs show the same
+  `shared_region` lines are benign and that daisy mounts a writable HFSX
+  `/private/var` before launchd reaches `hello`; m11q has no writable
+  `/private/var` or Data volume.
+- `patches/xnu/m11q-vroot-trace.patch` (last in the iOS profile series) adds
+  a 12-entry ring buffer of VROOT/VBAD vnode releases, reclaims, owner
+  mount/root checks and `checkdirs` transitions, dumps it just before the
+  `vnode_rele_internal` panic, prints owner pre/post/done and checkdirs
+  states, and requires `rootvnode != original_os_root` /
+  `mounted_root != original_os_root` for the union. Local WSL2 DEBUG build
+  produced `debug-boot-vroot-trace.img` (64,055,296 bytes, sha256
+  `11388d04b3ed28a8b7f1e66c64abbf2163384cca3695f42dd80d8638c14e9a6e`;
+  payload `a3d4b2eb...`, kernel `bfd37c96...`, payload-kernel `2cc9c173...`,
+  ADT `cfaab043...`; `trust_cache_sha256` `2d97b2a4...`). The kernel contains
+  the `M11QDBG` strings; this image has not been flashed yet.
+
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The latest device commits
    are `871a817` ("Pin IPSW trust caches for the m11q payload"), `5b40588`
-   ("Build the trust cache bundle in the package workflow") and `f92b7eb`
-   (record update for the launchd finding); the SystemOS union build and
-   record update follow this commit.
+   ("Build the trust cache bundle in the package workflow"), `f92b7eb`
+   (record update for the launchd finding) and `bedae9f` ("Mount the SystemOS
+   cryptex over root for DEBUG bring-up"); the vroot trace build and record
+   update follow this commit.
 2. The phone currently has the SHNGROOT `userdata-root.img`
-   (`2c2aca3f...`) and `debug-boot-trust.img` (`1874a1f0...`) flashed and is
-   on the dyld `Library not loaded: /usr/lib/libSystem.B.dylib` panic screen;
-   it is not confirmed in TWRP. The verified internal `userdata` backup is
+   (`2c2aca3f...`) and `debug-boot-systemos.img` (`7005a188...`) flashed and is
+   on the `vnode_rele_ext` panic screen; it is not confirmed in TWRP. The
+   verified internal `userdata` backup is
    `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
    (`eade5323...`, raw `9493357b...`, 56,494,108,672 bytes). No microSD or EFS
    was written.
-3. When the user is in TWRP, flash `debug-boot-systemos.img` (`7005a188...`)
-   to internal `mmcblk0p62` only (`adb exec-in`, `dd bs=2048 count=31277`,
-   `sync`), verify the full readback sha256, issue no reboot, then have the
-   user reboot and photograph the next stage: either iOS/dyld progress or the
-   `SystemOS mount failed %d stage %d %s` diagnostic panic. A later proper fix
-   is owner-signed VerifiedRoot policies rather than the debug bypass.
+3. When the user is in TWRP, flash `debug-boot-vroot-trace.img`
+   (`11388d04...`) to internal `mmcblk0p62` only (`adb exec-in`,
+   `dd bs=2048 count=31277`, `sync`), verify the full readback sha256, issue
+   no reboot, then have the user reboot and photograph the panic screen so
+   the `M11QDBG H...` ring entries are readable. A later proper fix is
+   owner-signed VerifiedRoot policies rather than the debug bypass.
 4. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;

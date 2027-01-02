@@ -1,0 +1,200 @@
+--- a/bsd/vfs/vfs_subr.c
++++ b/bsd/vfs/vfs_subr.c
+@@ -2650,9 +2650,76 @@
+ }
+ 
+ 
++#define M11Q_VTRACE_N 12
++struct m11q_vtrace_entry {
++	void *vp;
++	void *vp2;
++	void *ra;
++	const char *where;
++	int cnt, io, pid;
++	uint32_t flag, lflag;
++	int type, tag;
++	char comm[8];
++};
++static struct m11q_vtrace_entry m11q_vtrace_ring[M11Q_VTRACE_N];
++static unsigned m11q_vtrace_pos;
++
++static void
++m11q_vtrace_add(const char *where, vnode_t vp, vnode_t vp2, void *ra)
++{
++	struct m11q_vtrace_entry *e;
++	proc_t cp = current_proc();
++	unsigned i = m11q_vtrace_pos++ % M11Q_VTRACE_N;
++	e = &m11q_vtrace_ring[i];
++	e->where = where;
++	e->vp = vp;
++	e->vp2 = vp2;
++	e->ra = ra;
++	e->pid = cp ? cp->p_pid : -1;
++	if (cp) {
++		strlcpy(e->comm, cp->p_comm, sizeof(e->comm));
++	} else {
++		strlcpy(e->comm, "?", sizeof(e->comm));
++	}
++	if (vp) {
++		e->cnt = vp->v_usecount;
++		e->io = vp->v_iocount;
++		e->flag = vp->v_flag;
++		e->lflag = vp->v_lflag;
++		e->type = vp->v_type;
++		e->tag = vp->v_tag;
++	} else {
++		e->cnt = e->io = e->type = e->tag = -1;
++		e->flag = e->lflag = 0;
++	}
++}
++
++void
++m11q_vtrace_note(const char *where, void *vp, void *vp2)
++{
++	m11q_vtrace_add(where, (vnode_t)vp, (vnode_t)vp2, __builtin_return_address(0));
++}
++
++static void
++m11q_vtrace_dump(void)
++{
++	unsigned total = m11q_vtrace_pos < M11Q_VTRACE_N ? m11q_vtrace_pos : M11Q_VTRACE_N;
++	unsigned start = m11q_vtrace_pos - total;
++	unsigned i;
++	for (i = 0; i < total; i++) {
++		struct m11q_vtrace_entry *e = &m11q_vtrace_ring[(start + i) % M11Q_VTRACE_N];
++		printf("M11QDBG H%d %s vp=%p vp2=%p ra=%p cnt=%d/%d f=%x lf=%x ty=%d tg=%d pid=%d %s\n",
++		    (int)i, e->where, e->vp, e->vp2, e->ra, e->cnt, e->io, e->flag,
++		    e->lflag, e->type, e->tag, e->pid, e->comm);
++	}
++}
++
+ void
+ vnode_rele(vnode_t vp)
+ {
++	if ((vp->v_flag & VROOT) || vp->v_type == VBAD) {
++		m11q_vtrace_add("rele", vp, NULLVP, __builtin_return_address(0));
++	}
+ 	vnode_rele_internal(vp, 0, 0, 0);
+ }
+ 
+@@ -2660,6 +2727,9 @@
+ void
+ vnode_rele_ext(vnode_t vp, int fmode, int dont_reenter)
+ {
++	if ((vp->v_flag & VROOT) || vp->v_type == VBAD) {
++		m11q_vtrace_add("rele_ext", vp, NULLVP, __builtin_return_address(0));
++	}
+ 	vnode_rele_internal(vp, fmode, dont_reenter, 0);
+ }
+ 
+@@ -2678,9 +2748,16 @@
+ 		lck_mtx_assert(&vp->v_lock, LCK_MTX_ASSERT_OWNED);
+ 	}
+ #endif
++	if ((vp->v_flag & VROOT) || vp->v_type == VBAD) {
++		m11q_vtrace_add("direct", vp, NULLVP, __builtin_return_address(0));
++	}
+ 	/* Enable atomic ops on v_usecount without the vnode lock */
+ 	old_usecount = os_atomic_dec_orig(&vp->v_usecount, relaxed);
+ 	if (old_usecount < 1) {
++		m11q_vtrace_dump();
++		printf("M11QDBG PANIC vp=%p old=%d cnt=%d/%d f=%x lf=%x ty=%d tg=%d ra=%p\n",
++		    vp, old_usecount, vp->v_usecount, vp->v_iocount, vp->v_flag,
++		    vp->v_lflag, vp->v_type, vp->v_tag, __builtin_return_address(0));
+ 		/*
+ 		 * Because we allow atomic ops on usecount (in lookup only, under
+ 		 * specific conditions of already having a usecount) it is
+@@ -6548,6 +6625,10 @@
+ 		vnode_lock(vp);
+ 	}
+ 
++	if ((vp->v_flag & VROOT) || vp->v_type == VBAD) {
++		m11q_vtrace_add("reclaim", vp, NULLVP, __builtin_return_address(0));
++	}
++
+ 	if (vp->v_lflag & VL_TERMINATE) {
+ 		panic("vnode reclaim in progress");
+ 	}
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -2531,7 +2531,11 @@
+ 	int err;
+ 	struct cdirargs cdr;
+ 
++	extern void m11q_vtrace_note(const char *, void *, void *);
++
+ 	if (olddp->v_usecount == 1) {
++		printf("M11QDBG checkdirs skip old=%p flag=%x rootvp=%p\n", olddp, olddp->v_flag, rootvnode);
++		m11q_vtrace_note("cdir-skip", olddp, rootvnode);
+ 		return 0;
+ 	}
+ 	err = VFS_ROOT(olddp->v_mountedhere, &newdp, ctx);
+@@ -2543,6 +2547,9 @@
+ 		return err;
+ 	}
+ 
++	printf("M11QDBG checkdirs old=%p cnt=%d/%d new=%p rootvp=%p mountedhere=%p\n",
++	    olddp, olddp->v_usecount, olddp->v_iocount, newdp, rootvnode, olddp->v_mountedhere);
++	m11q_vtrace_note("cdir-root", olddp, newdp);
+ 	cdr.olddp = olddp;
+ 	cdr.newdp = newdp;
+ 	/* do not block for exec/fork trans as the vp in cwd & rootdir are not changing */
+@@ -2557,6 +2564,9 @@
+ 		vnode_rele(tvp);
+ 	}
+ 
++	m11q_vtrace_note("cdir-done", olddp, rootvnode);
++	printf("M11QDBG checkdirs done rootvp=%p new=%p cnt=%d/%d\n", rootvnode, newdp,
++	    rootvnode->v_usecount, rootvnode->v_iocount);
+ 	vnode_put(newdp);
+ 	return 0;
+ }
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -6761,6 +6761,7 @@
+ volatile uint64_t native_owner_cache_dyld_flags = 0;
+ #endif
+ extern int native_verified_block_root_authorized(dev_t);
++extern void m11q_vtrace_note(const char *, void *, void *);
+ volatile int native_owner_cache_stage = 0;
+ volatile int native_owner_cache_status = -1;
+ volatile int native_owner_cache_mount_status = -1;
+@@ -6849,6 +6850,11 @@
+ 	    (error = copyout(device_path, spec, strlen(device_path) + 1)) != 0 ||
+ 	    (error = copyout(mount_data, request.data, sizeof(mount_data))) != 0) goto done;
+ 	native_owner_cache_stage = 3;
++	printf("M11QDBG owner pre root=%p orig=%p cnt=%d/%d f=%x lf=%x mount=%p\n",
++	    rootvnode, original_os_root, original_os_root->v_usecount,
++	    original_os_root->v_iocount, original_os_root->v_flag,
++	    original_os_root->v_lflag, root_mount);
++	m11q_vtrace_note("owner-pre", original_os_root, rootvnode);
+ 	error = mount(p, &request, &result);
+ 	native_owner_cache_mount_status = error;
+ 	if (error) goto done;
+@@ -6865,8 +6871,14 @@
+ 	native_owner_cache_actual_mount_flags = vfs_flags(cache_mount);
+ 	native_owner_cache_current_root = (uintptr_t)rootvnode;
+ 	int native_union = (vfs_flags(cache_mount) & MNT_UNION) &&
+-	    vnode_mountedhere(original_os_root) == cache_mount && rootvnode == mounted_root;
++	    vnode_mountedhere(original_os_root) == cache_mount && rootvnode == mounted_root &&
++	    rootvnode != original_os_root && mounted_root != original_os_root;
+ 	native_owner_cache_native_union = native_union;
++	m11q_vtrace_note("owner-post", original_os_root, mounted_root);
++	printf("M11QDBG owner post root=%p orig=%p mounted=%p cnt=%d/%d f=%x lf=%x rchg=%d union=%d\n",
++	    rootvnode, original_os_root, mounted_root, mounted_root->v_usecount,
++	    mounted_root->v_iocount, mounted_root->v_flag, mounted_root->v_lflag,
++	    rootvnode != original_os_root, vnode_mountedhere(original_os_root) == cache_mount);
+ 	cache_authorized = readonly && actual == selected &&
+ 	    !strcmp(vfs_statfs(cache_mount)->f_fstypename, "apfs") && native_verified_block_root_authorized(actual);
+ #if defined(XNU_OWNER_UNION_SYSTEMOS) && XNU_OWNER_UNION_SYSTEMOS
+@@ -6887,6 +6899,10 @@
+ 	native_owner_cache_stage = 6;
+ done:
+ 	if (mounted_root) vnode_put(mounted_root);
++	m11q_vtrace_note("owner-done", original_os_root, mounted_root);
++	printf("M11QDBG owner done root=%p orig=%p mounted=%p cnt=%d/%d f=%x lf=%x\n",
++	    rootvnode, original_os_root, mounted_root, original_os_root->v_usecount,
++	    original_os_root->v_iocount, original_os_root->v_flag, original_os_root->v_lflag);
+ 	int root_recheck = root_authorized && native_verified_block_root_authorized(root_device);
+ 	native_owner_cache_root_recheck = root_recheck;
+ 	if (!root_recheck) error = EAUTH;
