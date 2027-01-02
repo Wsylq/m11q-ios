@@ -501,9 +501,11 @@ band N (starting at band 5) is an alias-window region of the framebuffer.
   continuing` string; `payload.json` keeps `kernel_args = "-v smp=1
   debug=0x14e"` and null ramdisk/trust-cache/GPU add-on hashes. Host
   `scripts/check-m11q.sh /root/m11q-ci/UniXNU` passed (5 components, 67
-  patches, 13 structured areas). The image has not been flashed yet.
-- Next: flash `debug-boot-rootauth.img` to internal `mmcblk0p62` from TWRP
-  with readback hash verification, then have the user reboot and photograph
-  whether launchd starts or the next panic appears (possibly DEBUG
-  preemption/locking or dyld/SystemOS issues). A later proper fix is
-  owner-signed VerifiedRoot policy objects, not the debug bypass.
+  patches, 13 structured areas).
+- The image was then flashed via TWRP (`adb exec-in` to internal
+  `/dev/block/mmcblk0p62`, `dd bs=2048 count=31277`, `sync`) and the full
+  readback sha256 matched `f77d4364...`; no reboot was issued.
+- Next: the user reboots and photographs whether launchd starts or the next
+  panic appears (possibly DEBUG preemption/locking or dyld/SystemOS issues).
+  A later proper fix is owner-signed VerifiedRoot policy objects, not the
+  debug bypass.

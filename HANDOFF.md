@@ -230,25 +230,26 @@
   payload `bb8db704...`, kernel `2991dd76...`, payload-kernel `063e8fcd...`,
   ADT `7a00a54f...`), host-verified to contain the new string;
   `scripts/check-m11q.sh /root/m11q-ci/UniXNU` passed (5 components, 67
-  patches). Not flashed yet.
+  patches). The image was flashed via TWRP to internal `mmcblk0p62`
+  (`adb exec-in`, `dd bs=2048 count=31277`, `sync`) on 2027-01-02 and full
+  readback sha256 matched `f77d4364...`; no reboot was issued.
 
 ## Immediate sequence
 
 1. Both repositories are pushed (no AI attribution). The latest device commit
-   records the SHNGROOT userdata flash and the rootauth bring-up bypass patch.
+   records the SHNGROOT userdata flash, the rootauth bring-up bypass patch and
+   the verified flash of `debug-boot-rootauth.img`.
 2. The phone currently has the SHNGROOT `userdata-root.img`
-   (`2c2aca3f...`) and clean `debug-boot-emmc.img` (`2c9f6c6b...`) flashed;
-   the verified internal `userdata` backup is
+   (`2c2aca3f...`) and `debug-boot-rootauth.img` (`f77d4364...`) flashed; the
+   verified internal `userdata` backup is
    `F:/Porting-IOS/work/m11q-userdata/userdata-stock-backup.img.gz`
    (`eade5323...`, raw `9493357b...`, 56,494,108,672 bytes). No microSD or EFS
    was written.
-3. When the user is in TWRP, flash `debug-boot-rootauth.img`
-   (`f77d4364...`) to internal `mmcblk0p62` via `adb exec-in` and verify the
-   readback sha256; do not reboot.
-4. User reboots and photographs the console to see whether launchd starts or
-   what next panic appears after rootauth is bypassed. A later proper fix is
-   owner-signed VerifiedRoot policies rather than the debug bypass.
-5. Inspect `Mu-m11q.img` geometry before any hardware step:
+3. The user reboots from TWRP and photographs the console to see whether
+   launchd starts or what next panic appears after rootauth is bypassed. A
+   later proper fix is owner-signed VerifiedRoot policies rather than the debug
+   bypass.
+4. Inspect `Mu-m11q.img` geometry before any hardware step:
    - base `0x80000000`, kernel load `0x80008000`, ramdisk load `0x80800000`,
      tags `0x84800000`, pagesize 2048, header_version 1;
    - kernel field is gzip(BootShim + FD) followed by the 4,727-byte DTB;
